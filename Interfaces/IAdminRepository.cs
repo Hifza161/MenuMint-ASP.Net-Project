@@ -12,4 +12,7 @@ public interface IAdminRepository
 
     /// <summary>One entry per month for the last N months, including months with zero signups.</summary>
     Task<List<MonthlySignup>> GetMonthlySignupsAsync(int months);
+
+    /// <summary>Search by restaurant name, owner name or owner email, optionally filtered by active state.</summary>
+    Task<List<AdminRestaurantRow>> SearchRestaurantsAsync(string? search, bool? active);
 }

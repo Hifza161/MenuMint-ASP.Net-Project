@@ -4014,7 +4014,15 @@ a:not([class]), a.fw-bold {
     }
 
 
+/* Empty row inside the admin table */
+.mm-table tr.empty-row:hover {
+    background: transparent;
+}
 
+.mm-table tr.empty-row td {
+    padding: 0;
+    border-bottom: 0;
+}
 
 
 

@@ -5,7 +5,7 @@
 }
 
 <div class="page-head" data-reveal>
-    <p class="page-lead">Search and manage accounts. <strong>Deactivated menus go offline immediately.</strong></p>
+    <p class="page-lead">Search and manage accounts. <strong>Deactivating a restaurant takes its menu offline and signs its owner out.</strong></p>
 </div>
 
 <div class="toolbar" data-reveal>
@@ -14,9 +14,9 @@
         <input id="rSearch" class="form-control" placeholder="Search by restaurant, owner or email…" autocomplete="off" />
     </div>
     <div class="chip-scroll" id="rStatus">
-        <button type="button" class="chip active" data-status="all">All <small>@Model.Count</small></button>
-        <button type="button" class="chip" data-status="1">Active <small>@Model.Count(r => r.IsActive)</small></button>
-        <button type="button" class="chip" data-status="0">Deactivated <small>@Model.Count(r => !r.IsActive)</small></button>
+        <button type="button" class="chip active" data-status="all">All <small data-count="all">@Model.Count</small></button>
+        <button type="button" class="chip" data-status="1">Active <small data-count="active">@Model.Count(r => r.IsActive)</small></button>
+        <button type="button" class="chip" data-status="0">Deactivated <small data-count="inactive">@Model.Count(r => !r.IsActive)</small></button>
     </div>
 </div>
 
@@ -33,26 +33,21 @@
                     <th class="text-end">Actions</th>
                 </tr>
             </thead>
-            @foreach (var r in Model)
-            {
-                @await Html.PartialAsync("_RestaurantRow", r)
-            }
+            <tbody id="rBody">
+                @await Html.PartialAsync("_RestaurantRows", Model)
+            </tbody>
         </table>
-    </div>
-
-    <div class="empty-state d-none" id="rEmpty" style="padding:2.5rem 1rem">
-        <div class="empty-emoji">🔍</div>
-        <h5>No restaurants match</h5>
-        <p class="text-muted-mm mb-0">Try a different search or status.</p>
     </div>
 </div>
 
-<!-- Confirm modal -->
+<!-- Confirm modal (AJAX). q and status are sent along, so the table stays filtered after the change. -->
 <div class="modal fade" id="confirmModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-sm">
         <div class="modal-content text-center p-3">
-            <form asp-action="Toggle" method="post">
+            <form asp-action="Toggle" method="post" data-ajax data-ajax-target="#rBody" data-ajax-close="#confirmModal">
                 <input type="hidden" name="id" id="cmId" />
+                <input type="hidden" name="q" id="cmQ" />
+                <input type="hidden" name="status" id="cmStatus" />
                 <div class="display-5 mb-1" id="cmIcon">⏸️</div>
                 <h5 class="mb-1" id="cmTitle">Deactivate?</h5>
                 <p class="text-muted-mm mb-3" id="cmText"></p>
@@ -68,42 +63,76 @@
 @section Scripts {
     <script>
         (function () {
-            const rows = [...document.querySelectorAll('#rBody tr')];
+            const body = document.getElementById('rBody');
             const search = document.getElementById('rSearch');
-            const empty = document.getElementById('rEmpty');
-            let status = 'all', q = '';
+            const chips = document.getElementById('rStatus');
+            let status = 'all', q = '', timer = null, controller = null;
 
-            function apply() {
-                let shown = 0;
-                rows.forEach(r => {
-                    const ok = (status === 'all' || r.dataset.status === status) && r.dataset.search.includes(q);
-                    r.classList.toggle('d-none', !ok);
-                    if (ok) shown++;
-                });
-                empty.classList.toggle('d-none', shown !== 0);
+            // Chip numbers come from the server in the X-Counts header ("all,active,inactive")
+            function applyCounts(headers) {
+                const raw = headers.get('X-Counts'); if (!raw) return;
+                const [all, active, inactive] = raw.split(',');
+                document.querySelector('[data-count="all"]').textContent = all;
+                document.querySelector('[data-count="active"]').textContent = active;
+                document.querySelector('[data-count="inactive"]').textContent = inactive;
             }
 
-            search.addEventListener('input', () => { q = search.value.trim().toLowerCase(); apply(); });
-            document.getElementById('rStatus').addEventListener('click', e => {
-                const b = e.target.closest('.chip'); if (!b) return;
-                document.querySelectorAll('#rStatus .chip').forEach(x => x.classList.remove('active'));
-                b.classList.add('active');
-                status = b.dataset.status; apply();
+            // AJAX #1: search and filter. The server runs the SQL query and returns the rows (partial view).
+            async function load() {
+                controller?.abort();                         // a newer request cancels the older one
+                const mine = controller = new AbortController();
+                body.classList.add('ajax-busy');
+                try {
+                    const res = await fetch('/Admin/RestaurantRows?' + new URLSearchParams({ q, status }), {
+                        signal: mine.signal,
+                        headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                        credentials: 'same-origin'
+                    });
+                    if (res.redirected) { location.href = res.url; return; }   // session expired
+                    if (!res.ok) throw new Error('HTTP ' + res.status);
+                    body.innerHTML = await res.text();
+                    applyCounts(res.headers);
+                } catch (err) {
+                    if (err.name !== 'AbortError') MM.toast('⚠️ Could not load the list. Please try again.');
+                } finally {
+                    if (controller === mine) body.classList.remove('ajax-busy');
+                }
+            }
+
+            search.addEventListener('input', () => {
+                q = search.value.trim();
+                clearTimeout(timer);
+                timer = setTimeout(load, 300);               // debounce: wait until typing pauses
             });
 
+            chips.addEventListener('click', e => {
+                const b = e.target.closest('.chip'); if (!b) return;
+                chips.querySelectorAll('.chip').forEach(x => x.classList.remove('active'));
+                b.classList.add('active');
+                status = b.dataset.status;
+                load();
+            });
+
+            // AJAX #2: activate / deactivate (ajax.js posts the form); refresh the chip counts afterwards
+            body.addEventListener('ajax:updated', e => applyCounts(e.detail.headers));
+
+            // Event delegation: the rows are replaced by AJAX
             const modal = new bootstrap.Modal(document.getElementById('confirmModal'));
-            document.querySelectorAll('[data-toggle]').forEach(b => b.addEventListener('click', () => {
+            document.addEventListener('click', e => {
+                const b = e.target.closest('[data-toggle]'); if (!b) return;
                 const active = b.dataset.active === '1';
                 document.getElementById('cmId').value = b.dataset.id;
+                document.getElementById('cmQ').value = q;
+                document.getElementById('cmStatus').value = status;
                 document.getElementById('cmIcon').textContent = active ? '⏸️' : '▶️';
                 document.getElementById('cmTitle').textContent = active ? 'Deactivate restaurant?' : 'Activate restaurant?';
                 document.getElementById('cmText').innerHTML = active
-                    ? `<strong>${b.dataset.name}</strong>'s public menu will go offline right away.`
-                    : `<strong>${b.dataset.name}</strong>'s public menu will be visible to guests again.`;
+                    ? `<strong>${b.dataset.name}</strong>'s menu goes offline and its owner is signed out.`
+                    : `<strong>${b.dataset.name}</strong>'s menu is visible to guests again and the owner can log in.`;
                 document.getElementById('cmBtn').textContent = active ? 'Deactivate' : 'Activate';
                 document.getElementById('cmBtn').className = 'btn ' + (active ? 'btn-danger' : 'btn-mint');
                 modal.show();
-            }));
+            });
         })();
     </script>
 }

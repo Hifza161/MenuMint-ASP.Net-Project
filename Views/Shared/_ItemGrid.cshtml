@@ -1,0 +1,16 @@
+﻿@model List<ItemCardVm>
+@if (!Model.Any())
+{
+    <div class="col-12">
+        @await Html.PartialAsync("_EmptyState",
+        new EmptyStateVm("🍽️", "Your menu is empty", "Add your first dish and it will appear on your public menu.",
+        "Add your first dish", Url.Action("ItemForm", "Owner")))
+</div>
+}
+else
+{
+    foreach (var it in Model)
+    {
+        @await Html.PartialAsync("_ItemCard", it)
+    }
+}

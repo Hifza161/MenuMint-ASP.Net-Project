@@ -353,28 +353,56 @@ public class OwnerController : Controller
     // =====================================================================
     //  MENU ITEMS (Dapper repository)
     // =====================================================================
+    private async Task<List<ItemCardVm>> LoadItemCardsAsync(int restaurantId) =>
+    (await _items.GetByRestaurantAsync(restaurantId))
+        .Select(i => new ItemCardVm
+        {
+            MenuItemId = i.MenuItemId,
+            CategoryId = i.CategoryId,
+            CategoryName = i.CategoryName,
+            Name = i.Name,
+            Description = i.Description,
+            Price = i.Price,
+            Emoji = string.IsNullOrWhiteSpace(i.Emoji) ? "🍽️" : i.Emoji,
+            ImagePath = i.ImagePath,
+            IsAvailable = i.IsAvailable
+        }).ToList();
+
     public async Task<IActionResult> Items()
     {
         var rid = await RidAsync();
-        var cats = await _categories.GetAllAsync(rid);
-        var rows = await _items.GetByRestaurantAsync(rid);
-
         return View(new ItemsPageViewModel
         {
-            Categories = cats,
-            Items = rows.Select(i => new ItemCardVm
-            {
-                MenuItemId = i.MenuItemId,
-                CategoryId = i.CategoryId,
-                CategoryName = i.CategoryName,
-                Name = i.Name,
-                Description = i.Description,
-                Price = i.Price,
-                Emoji = string.IsNullOrWhiteSpace(i.Emoji) ? "🍽️" : i.Emoji,
-                ImagePath = i.ImagePath,
-                IsAvailable = i.IsAvailable
-            }).ToList()
+            Categories = await _categories.GetAllAsync(rid),
+            Items = await LoadItemCardsAsync(rid)
         });
+    }
+
+    // Normal request: toast through TempData + redirect. AJAX request: the refreshed grid as a PARTIAL VIEW.
+    private async Task<IActionResult> ItemListResultAsync(int restaurantId, string message, bool error = false)
+    {
+        if (!IsAjax)
+        {
+            TempData[error ? "Error" : "Success"] = message;
+            return RedirectToAction(nameof(Items));
+        }
+
+        Response.Headers["X-Toast"] = Uri.EscapeDataString(message);
+        if (error) Response.Headers["X-Toast-Error"] = "1";
+        return PartialView("_ItemGrid", await LoadItemCardsAsync(restaurantId));
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> DeleteItem(int id)
+    {
+        var rid = await RidAsync();
+        var deleted = await _items.DeleteAsync(id, rid);
+
+        if (deleted is null)
+            return await ItemListResultAsync(rid, "⚠️ That dish no longer exists.", error: true);
+
+        _images.Delete(deleted.ImagePath);   // removes an uploaded photo; the demo photos in /images are never touched
+        return await ItemListResultAsync(rid, $"🗑️ \"{deleted.Name}\" deleted.");
     }
 
     [HttpGet]
@@ -486,15 +514,6 @@ public class OwnerController : Controller
     }
 
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> DeleteItem(int id)
-    {
-        var deleted = await _items.DeleteAsync(id, await RidAsync());
-        if (deleted is null) return NotFound();
-
-        _images.Delete(deleted.ImagePath);
-        TempData["Success"] = $"🗑️ \"{deleted.Name}\" deleted.";
-        return RedirectToAction(nameof(Items));
-    }
 
     private async Task FillCategoriesAsync(ItemFormViewModel vm, int restaurantId) =>
         vm.Categories = (await _categories.GetAllAsync(restaurantId))

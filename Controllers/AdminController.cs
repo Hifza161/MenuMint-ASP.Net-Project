@@ -25,6 +25,8 @@ public class AdminController : Controller
         _logger = logger;
     }
 
+    private bool IsAjax => Request.Headers["X-Requested-With"] == "XMLHttpRequest";
+
     public override async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
     {
         var name = (await _userManager.GetUserAsync(User))?.FullName;
@@ -65,11 +67,17 @@ public class AdminController : Controller
         return View(rows.Select(ToRow).ToList());
     }
 
+    // AJAX: the table rows for the current search text and status filter (partial view)
+    [HttpGet]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public Task<IActionResult> RestaurantRows(string? q, string? status) => RowsAsync(q, status, null);
+
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> Toggle(int id)
+    public async Task<IActionResult> Toggle(int id, string? q, string? status)
     {
         var r = await _restaurants.GetByIdAsync(id);
-        if (r is null) return NotFound();
+        if (r is null)
+            return await RowsAsync(q, status, "⚠️ That restaurant no longer exists.", error: true);
 
         var activate = !r.IsActive;
 
@@ -88,19 +96,42 @@ public class AdminController : Controller
                 await _restaurants.SetActiveAsync(id, !activate);   // keep both in step
                 _logger.LogError("Could not update owner {Owner}: {Errors}", owner.Email,
                     string.Join("; ", result.Errors.Select(e => e.Description)));
-                TempData["Error"] = "⚠️ Could not update the account. Nothing was changed.";
-                return RedirectToAction(nameof(Restaurants));
+                return await RowsAsync(q, status, "⚠️ Could not update the account. Nothing was changed.", error: true);
             }
 
-            // Deactivating also signs the owner out of any session that is already open
-            if (!activate) await _userManager.UpdateSecurityStampAsync(owner);
+            if (!activate) await _userManager.UpdateSecurityStampAsync(owner);   // signs the owner out of open sessions
         }
 
-        TempData["Success"] = activate
+        return await RowsAsync(q, status, activate
             ? $"✅ \"{r.Name}\" is active again. Its public menu is back online."
-            : $"⏸️ \"{r.Name}\" was deactivated. Its menu is offline and the owner is signed out.";
+            : $"⏸️ \"{r.Name}\" was deactivated. Its menu is offline and the owner is signed out.");
+    }
 
-        return RedirectToAction(nameof(Restaurants));
+    // Normal request: toast through TempData + redirect (works without JavaScript).
+    // AJAX request:   the filtered rows as a PARTIAL VIEW; the chip counts and the toast text travel in headers.
+    private async Task<IActionResult> RowsAsync(string? q, string? status, string? message, bool error = false)
+    {
+        if (!IsAjax)
+        {
+            if (message is not null) TempData[error ? "Error" : "Success"] = message;
+            return RedirectToAction(nameof(Restaurants));
+        }
+
+        q = q?.Trim();
+        if (q is { Length: > 100 }) q = q[..100];
+        bool? active = status switch { "1" => true, "0" => false, _ => null };
+
+        var rows = await _admin.SearchRestaurantsAsync(q, active);
+        var stats = await _admin.GetStatsAsync();
+
+        Response.Headers["X-Counts"] = $"{stats.Total},{stats.Active},{stats.Inactive}";
+        if (message is not null)
+        {
+            Response.Headers["X-Toast"] = Uri.EscapeDataString(message);
+            if (error) Response.Headers["X-Toast-Error"] = "1";
+        }
+
+        return PartialView("_RestaurantRows", rows.Select(ToRow).ToList());
     }
 
     private static AdminRowVm ToRow(AdminRestaurantRow x) => new()

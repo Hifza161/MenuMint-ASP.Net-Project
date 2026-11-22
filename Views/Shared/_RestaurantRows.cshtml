@@ -1,0 +1,20 @@
+﻿@model List<AdminRowVm>
+@if (!Model.Any())
+{
+    <tr class="empty-row">
+        <td colspan="6">
+            <div class="empty-state" style="padding:2.5rem 1rem">
+                <div class="empty-emoji">🔍</div>
+                <h5>No restaurants match</h5>
+                <p class="text-muted-mm mb-0">Try a different search or status.</p>
+            </div>
+        </td>
+    </tr>
+}
+else
+{
+    foreach (var r in Model)
+    {
+        @await Html.PartialAsync("_RestaurantRow", r)
+    }
+}

@@ -10,7 +10,7 @@
             btn.innerHTML = show ? '<i class="bi bi-eye-slash"></i>' : '<i class="bi bi-eye"></i>';
             btn.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
         });
-    });
+
 
     /* ---------- Password strength meter ---------- */
     const pw = document.getElementById('pw');

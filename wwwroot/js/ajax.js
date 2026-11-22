@@ -36,7 +36,7 @@
                 const modalEl = document.querySelector(form.dataset.ajaxClose);
                 if (modalEl) bootstrap.Modal.getInstance(modalEl)?.hide();
             }
-            target.dispatchEvent(new CustomEvent('ajax:updated', { bubbles: true }));
+            target.dispatchEvent(new CustomEvent('ajax:updated', { bubbles: true, detail: { headers: res.headers } }));
         } catch (err) {
             MM.toast('⚠️ Something went wrong. Please try again.');
         } finally {

@@ -55,6 +55,27 @@ public class AdminRepository : IAdminRepository
     public Task<List<AdminRestaurantRow>> GetInactiveAsync() =>
         QueryRowsAsync("WHERE r.IsActive = 0 ORDER BY r.CreatedAt DESC");
 
+    public Task<List<AdminRestaurantRow>> SearchRestaurantsAsync(string? search, bool? active)
+    {
+        // LIKE wildcards typed by the user (% _ [) are escaped, so they are searched as plain characters
+        string? pattern = null;
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var escaped = search.Trim()
+                .Replace(@"\", @"\\").Replace("%", @"\%").Replace("_", @"\_").Replace("[", @"\[");
+            pattern = "%" + escaped + "%";
+        }
+
+        // Always parameterized: the search text never becomes part of the SQL itself
+        return QueryRowsAsync(@"
+            WHERE (@active IS NULL OR r.IsActive = @active)
+              AND (@pattern IS NULL
+                   OR r.Name     LIKE @pattern ESCAPE '\'
+                   OR u.FullName LIKE @pattern ESCAPE '\'
+                   OR u.Email    LIKE @pattern ESCAPE '\')
+            ORDER BY r.CreatedAt DESC", new { active, pattern });
+    }
+
     public async Task<PlatformStats> GetStatsAsync()
     {
         const string sql = @"

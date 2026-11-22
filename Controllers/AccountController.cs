@@ -12,16 +12,19 @@ public class AccountController : Controller
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly SignInManager<ApplicationUser> _signInManager;
     private readonly IRestaurantSetupService _restaurantSetup;
+    private readonly ISlugService _slugs;
     private readonly ILogger<AccountController> _logger;
 
     public AccountController(UserManager<ApplicationUser> userManager,
                              SignInManager<ApplicationUser> signInManager,
                              IRestaurantSetupService restaurantSetup,
+                             ISlugService slugs,
                              ILogger<AccountController> logger)
     {
         _userManager = userManager;
         _signInManager = signInManager;
         _restaurantSetup = restaurantSetup;
+        _slugs = slugs;
         _logger = logger;
     }
 
@@ -128,6 +131,32 @@ public class AccountController : Controller
 
         TempData["Success"] = "Account created! Please log in.";
         return RedirectToAction(nameof(Login));
+    }
+
+    // ---------- AJAX ENDPOINTS (Register and Setup pages) ----------
+
+    // Called by [Remote] on RegisterViewModel.Email (jQuery Validate). Returns true when the email is free.
+    [AcceptVerbs("GET", "POST"), AllowAnonymous]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> IsEmailAvailable(string email)
+    {
+        if (string.IsNullOrWhiteSpace(email)) return Json(true);
+        var exists = await _userManager.FindByEmailAsync(email.Trim()) is not null;
+        return Json(!exists);
+    }
+
+    // Called by auth.js while typing a restaurant name: the link the restaurant would really get
+    [HttpGet, AllowAnonymous]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> PreviewSlug(string? name)
+    {
+        name = (name ?? string.Empty).Trim();
+        if (name.Length > 100) name = name[..100];
+
+        var baseSlug = _slugs.Slugify(name);
+        var slug = await _slugs.GenerateUniqueSlugAsync(name);
+
+        return Json(new { slug, baseSlug, taken = baseSlug.Length > 0 && slug != baseSlug });
     }
 
     // ---------- LOGOUT ----------

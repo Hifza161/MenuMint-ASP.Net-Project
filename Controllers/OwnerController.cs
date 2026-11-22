@@ -209,44 +209,64 @@ public class OwnerController : Controller
     // =====================================================================
     //  CATEGORIES (Dapper repository)
     // =====================================================================
-    public async Task<IActionResult> Categories()
+    // ---- AJAX-aware helpers ----
+    private bool IsAjax => Request.Headers["X-Requested-With"] == "XMLHttpRequest";
+
+    private async Task<List<CategoryRowVm>> LoadCategoryRowsAsync(int restaurantId) =>
+        (await _categories.GetSummariesAsync(restaurantId))
+            .Select(c => new CategoryRowVm
+            {
+                CategoryId = c.CategoryId,
+                Name = c.Name,
+                IsActive = c.IsActive,
+                ItemCount = c.ItemCount
+            }).ToList();
+
+    // Normal request:  toast through TempData + redirect (works without JavaScript).
+    // AJAX request:    the refreshed list as a PARTIAL VIEW, with the toast text in a response header.
+    private async Task<IActionResult> CategoryResultAsync(int restaurantId, string? message, bool error = false)
     {
-        var rid = await RidAsync();
-        var rows = (await _categories.GetSummariesAsync(rid))
-            .Select(c => new CategoryRowVm { CategoryId = c.CategoryId, Name = c.Name, IsActive = c.IsActive, ItemCount = c.ItemCount })
-            .ToList();
-        return View(rows);
+        if (!IsAjax)
+        {
+            if (message is not null) TempData[error ? "Error" : "Success"] = message;
+            return RedirectToAction(nameof(Categories));
+        }
+
+        if (message is not null)
+        {
+            Response.Headers["X-Toast"] = Uri.EscapeDataString(message);   // header values must be plain ASCII
+            if (error) Response.Headers["X-Toast-Error"] = "1";
+        }
+        return PartialView("_CategoryList", await LoadCategoryRowsAsync(restaurantId));
     }
+
+    public async Task<IActionResult> Categories() =>
+        View(await LoadCategoryRowsAsync(await RidAsync()));
 
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> SaveCategory(CategoryFormViewModel model)
     {
-        if (!ModelState.IsValid)
-        {
-            TempData["Error"] = "⚠️ " + ModelState.Values.SelectMany(v => v.Errors).First().ErrorMessage;
-            return RedirectToAction(nameof(Categories));
-        }
-
         var rid = await RidAsync();
+
+        if (!ModelState.IsValid)
+            return await CategoryResultAsync(rid,
+                "⚠️ " + ModelState.Values.SelectMany(v => v.Errors).First().ErrorMessage, error: true);
+
         var name = model.Name.Trim();
 
         if (await _categories.NameExistsAsync(rid, name, model.CategoryId == 0 ? null : model.CategoryId))
-        {
-            TempData["Error"] = $"⚠️ A category named \"{name}\" already exists.";
-            return RedirectToAction(nameof(Categories));
-        }
+            return await CategoryResultAsync(rid, $"⚠️ A category named \"{name}\" already exists.", error: true);
 
         if (model.CategoryId == 0)
         {
             await _categories.CreateAsync(rid, name);
-            TempData["Success"] = $"✅ \"{name}\" added.";
+            return await CategoryResultAsync(rid, $"✅ \"{name}\" added.");
         }
-        else
-        {
-            if (!await _categories.RenameAsync(model.CategoryId, rid, name)) return NotFound();
-            TempData["Success"] = $"✅ Category renamed to \"{name}\".";
-        }
-        return RedirectToAction(nameof(Categories));
+
+        if (!await _categories.RenameAsync(model.CategoryId, rid, name))
+            return await CategoryResultAsync(rid, "⚠️ That category no longer exists.", error: true);
+
+        return await CategoryResultAsync(rid, $"✅ Category renamed to \"{name}\".");
     }
 
     [HttpPost, ValidateAntiForgeryToken]
@@ -254,20 +274,21 @@ public class OwnerController : Controller
     {
         var rid = await RidAsync();
         var cat = await _categories.GetAsync(id, rid);
-        if (cat is null) return NotFound();
+        if (cat is null)
+            return await CategoryResultAsync(rid, "⚠️ That category no longer exists.", error: true);
 
         await _categories.SetActiveAsync(id, rid, !cat.IsActive);
-        TempData["Success"] = !cat.IsActive
+        return await CategoryResultAsync(rid, !cat.IsActive
             ? $"👁️ \"{cat.Name}\" is now visible to guests."
-            : $"🙈 \"{cat.Name}\" is now hidden from guests.";
-        return RedirectToAction(nameof(Categories));
+            : $"🙈 \"{cat.Name}\" is now hidden from guests.");
     }
 
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> MoveCategory(int id, string dir)
     {
-        await _categories.MoveAsync(id, await RidAsync(), up: dir == "up");
-        return RedirectToAction(nameof(Categories));
+        var rid = await RidAsync();
+        await _categories.MoveAsync(id, rid, up: dir == "up");
+        return await CategoryResultAsync(rid, null);   // reordering needs no toast
     }
 
     [HttpPost, ValidateAntiForgeryToken]
@@ -275,18 +296,15 @@ public class OwnerController : Controller
     {
         var rid = await RidAsync();
         var cat = await _categories.GetAsync(id, rid);
-        if (cat is null) return NotFound();
+        if (cat is null)
+            return await CategoryResultAsync(rid, "⚠️ That category no longer exists.", error: true);
 
-        switch (await _categories.DeleteAsync(id, rid))
+        return await _categories.DeleteAsync(id, rid) switch
         {
-            case DeleteCategoryResult.Deleted:
-                TempData["Success"] = $"🗑️ \"{cat.Name}\" deleted."; break;
-            case DeleteCategoryResult.HasItems:
-                TempData["Error"] = $"⚠️ \"{cat.Name}\" still has items. Move or delete them first."; break;
-            default:
-                return NotFound();
-        }
-        return RedirectToAction(nameof(Categories));
+            DeleteCategoryResult.Deleted => await CategoryResultAsync(rid, $"🗑️ \"{cat.Name}\" deleted."),
+            DeleteCategoryResult.HasItems => await CategoryResultAsync(rid, $"⚠️ \"{cat.Name}\" still has items. Move or delete them first.", error: true),
+            _ => await CategoryResultAsync(rid, "⚠️ That category no longer exists.", error: true)
+        };
     }
 
     // One click fills an empty restaurant with a sample menu (4 categories, 9 dishes with photos)

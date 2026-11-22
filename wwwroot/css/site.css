@@ -3990,3 +3990,36 @@ a:not([class]), a.fw-bold {
 
 
 
+/* ===== AJAX ===== */
+.ajax-busy {
+    opacity: .55;
+    pointer-events: none;
+    transition: opacity .2s;
+}
+
+/* Live menu-link status on Register and Setup */
+.slug-status {
+    flex-basis: 100%;
+    font-weight: 600;
+    font-size: .78rem;
+    color: var(--mm-mint-700);
+}
+
+    .slug-status:empty {
+        display: none;
+    }
+
+    .slug-status[data-tone="warn"] {
+        color: #b3391f;
+    }
+
+
+
+
+
+
+
+
+
+
+

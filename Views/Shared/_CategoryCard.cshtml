@@ -1,5 +1,4 @@
-﻿@using MenuMint.ViewModels
-@model CategoryCardVm
+﻿@model CategoryCardVm
 @{
     var c = Model.Row;
 }
@@ -15,19 +14,19 @@
         </div>
 
         <div class="cat-actions">
-            <form asp-action="ToggleCategory" method="post" class="m-0" title="Show or hide">
+            <form asp-action="ToggleCategory" method="post" class="m-0" title="Show or hide" data-ajax data-ajax-target="#catList">
                 <input type="hidden" name="id" value="@c.CategoryId" />
                 <div class="form-check form-switch m-0 me-1">
-                    <input class="form-check-input" type="checkbox" role="switch" @(c.IsActive ? "checked" : "") onchange="this.form.submit()" aria-label="Toggle visibility" />
+                    <input class="form-check-input" type="checkbox" role="switch" @(c.IsActive ? "checked" : "") onchange="this.form.requestSubmit()" aria-label="Toggle visibility" />
                 </div>
             </form>
 
-            <form asp-action="MoveCategory" method="post" class="m-0">
+            <form asp-action="MoveCategory" method="post" class="m-0" data-ajax data-ajax-target="#catList">
                 <input type="hidden" name="id" value="@c.CategoryId" />
                 <input type="hidden" name="dir" value="up" />
                 <button type="submit" class="icon-btn" title="Move up" @(Model.Position == 1 ? "disabled" : "")><i class="bi bi-arrow-up"></i></button>
             </form>
-            <form asp-action="MoveCategory" method="post" class="m-0">
+            <form asp-action="MoveCategory" method="post" class="m-0" data-ajax data-ajax-target="#catList">
                 <input type="hidden" name="id" value="@c.CategoryId" />
                 <input type="hidden" name="dir" value="down" />
                 <button type="submit" class="icon-btn" title="Move down" @(Model.Position == Model.Total ? "disabled" : "")><i class="bi bi-arrow-down"></i></button>

@@ -1,5 +1,4 @@
-﻿@using MenuMint.ViewModels
-@model List<MenuMint.ViewModels.CategoryRowVm>
+﻿@model List<MenuMint.ViewModels.CategoryRowVm>
 @{
     Layout = "_OwnerLayout";
     ViewData["Title"] = "Categories";
@@ -10,35 +9,15 @@
     <button type="button" class="btn btn-mint" data-add><i class="bi bi-plus-lg me-1"></i> Add category</button>
 </div>
 
-@if (!Model.Any())
-{
-    <div class="mm-card empty-state" data-reveal>
-        <div class="empty-emoji">🗂️</div>
-        <h4>No categories yet</h4>
-        <p class="text-muted-mm">Start with something like Starters, Main Course, Desserts or Beverages.</p>
-        <div class="d-flex flex-wrap gap-2 justify-content-center">
-            <button type="button" class="btn btn-mint" data-add><i class="bi bi-plus-lg me-1"></i> Create your first category</button>
-            <form asp-action="LoadSample" method="post" class="m-0">
-                <button type="submit" class="btn btn-soft"><i class="bi bi-magic me-1"></i> Load a sample menu</button>
-            </form>
-        </div>
-    </div>
-}
-else
-{
-    <div class="row g-3">
-        @for (int i = 0; i < Model.Count; i++)
-        {
-            @await Html.PartialAsync("_CategoryCard", new CategoryCardVm(Model[i], i + 1, Model.Count))
-        }
-    </div>
-}
+<div id="catList">
+    @await Html.PartialAsync("_CategoryList", Model)
+</div>
 
 <!-- ===== Add / Edit modal ===== -->
 <div class="modal fade" id="catModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
-            <form asp-action="SaveCategory" method="post" id="catForm" novalidate>
+            <form asp-action="SaveCategory" method="post" id="catForm" novalidate data-ajax data-ajax-target="#catList" data-ajax-close="#catModal">
                 <div class="modal-header border-0 pb-0">
                     <h5 class="modal-title" id="catModalTitle">Add category</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
@@ -72,7 +51,7 @@ else
 <div class="modal fade" id="delModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-sm">
         <div class="modal-content text-center p-3">
-            <form asp-action="DeleteCategory" method="post">
+            <form asp-action="DeleteCategory" method="post" data-ajax data-ajax-target="#catList" data-ajax-close="#delModal">
                 <input type="hidden" name="id" id="delId" />
                 <div class="display-5 mb-1">🗑️</div>
                 <h5 class="mb-1">Delete category?</h5>
@@ -90,13 +69,16 @@ else
 @section Scripts {
     <script>
         (function () {
-            const catModal = new bootstrap.Modal(document.getElementById('catModal'));
+            const catModalEl = document.getElementById('catModal');
+            const catModal = new bootstrap.Modal(catModalEl);
             const delModal = new bootstrap.Modal(document.getElementById('delModal'));
             const form = document.getElementById('catForm');
             const idInput = document.getElementById('catId');
             const nameInput = document.getElementById('catName');
             const title = document.getElementById('catModalTitle');
             const submit = document.getElementById('catSubmit');
+            const warn = document.getElementById('delWarn');
+            const confirmBtn = document.getElementById('delConfirm');
 
             function openCat(id, name) {
                 form.classList.remove('was-validated');
@@ -106,14 +88,37 @@ else
                 submit.textContent = id ? 'Save changes' : 'Add category';
                 catModal.show();
             }
-            document.getElementById('catModal').addEventListener('shown.bs.modal', () => nameInput.focus());
+            catModalEl.addEventListener('shown.bs.modal', () => nameInput.focus());
 
-            document.querySelectorAll('[data-add]').forEach(b => b.addEventListener('click', () => openCat(0, '')));
-            document.querySelectorAll('[data-edit]').forEach(b =>
-                b.addEventListener('click', () => openCat(b.dataset.id, b.dataset.name)));
-            document.querySelectorAll('[data-pick]').forEach(b =>
-                b.addEventListener('click', () => { nameInput.value = b.dataset.pick; nameInput.focus(); }));
+            // Event delegation: the list is replaced by AJAX, so handlers cannot be attached to its buttons directly
+            document.addEventListener('click', e => {
+                if (e.target.closest('[data-add]')) { openCat(0, ''); return; }
 
+                const edit = e.target.closest('[data-edit]');
+                if (edit) { openCat(edit.dataset.id, edit.dataset.name); return; }
+
+                const del = e.target.closest('[data-delete]');
+                if (del) {
+                    const count = +del.dataset.count;
+                    document.getElementById('delId').value = del.dataset.id;
+                    document.getElementById('delName').textContent = del.dataset.name;
+                    if (count > 0) {
+                        warn.textContent = `It still has ${count} item${count === 1 ? '' : 's'}. Move or delete them first.`;
+                        warn.classList.remove('d-none');
+                        confirmBtn.disabled = true;
+                    } else {
+                        warn.classList.add('d-none');
+                        confirmBtn.disabled = false;
+                    }
+                    delModal.show();
+                    return;
+                }
+
+                const pick = e.target.closest('[data-pick]');
+                if (pick) { nameInput.value = pick.dataset.pick; nameInput.focus(); }
+            });
+
+            // Client-side check runs first; ajax.js skips the request if the form was not valid
             form.addEventListener('submit', e => {
                 nameInput.value = nameInput.value.trim();
                 if (!form.checkValidity()) {
@@ -121,24 +126,6 @@ else
                     form.classList.add('was-validated');
                 }
             });
-
-            // Delete flow
-            const warn = document.getElementById('delWarn');
-            const confirmBtn = document.getElementById('delConfirm');
-            document.querySelectorAll('[data-delete]').forEach(b => b.addEventListener('click', () => {
-                const count = +b.dataset.count;
-                document.getElementById('delId').value = b.dataset.id;
-                document.getElementById('delName').textContent = b.dataset.name;
-                if (count > 0) {
-                    warn.textContent = `It still has ${count} item${count === 1 ? '' : 's'}. Move or delete them first.`;
-                    warn.classList.remove('d-none');
-                    confirmBtn.disabled = true;
-                } else {
-                    warn.classList.add('d-none');
-                    confirmBtn.disabled = false;
-                }
-                delModal.show();
-            }));
         })();
     </script>
 }

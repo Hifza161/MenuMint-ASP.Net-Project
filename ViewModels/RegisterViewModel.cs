@@ -1,4 +1,5 @@
 ﻿using System.ComponentModel.DataAnnotations;
+using Microsoft.AspNetCore.Mvc;
 
 namespace MenuMint.ViewModels;
 
@@ -16,6 +17,7 @@ public class RegisterViewModel
 
     [Required(ErrorMessage = "Email is required.")]
     [EmailAddress(ErrorMessage = "That doesn't look like a valid email.")]
+    [Remote("IsEmailAvailable", "Account", HttpMethod = "GET", ErrorMessage = "An account with this email already exists.")]
     public string Email { get; set; } = string.Empty;
 
     [Required(ErrorMessage = "Password is required.")]

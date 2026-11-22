@@ -33,66 +33,10 @@
                     <th class="text-end">Actions</th>
                 </tr>
             </thead>
-            <tbody id="rBody">
-                @foreach (var r in Model)
-                {
-                    <tr data-search="@((r.Name + " " + r.OwnerName + " " + r.OwnerEmail).ToLower())" data-status="@(r.IsActive ? "1" : "0")">
-                        <td>
-                            <div class="d-flex align-items-center gap-3">
-                                <div class="r-avatar">@r.Name[0]</div>
-                                <div class="min-w-0">
-                                    <div class="fw-bold text-truncate">@r.Name</div>
-                                    <div class="small text-muted-mm text-truncate">/m/@r.Slug</div>
-                                </div>
-                            </div>
-                        </td>
-                        <td>
-                            <div class="fw-semibold">@r.OwnerName</div>
-                            <div class="small text-muted-mm">@r.OwnerEmail</div>
-                        </td>
-                        <td>
-                            <div class="fw-semibold">@r.Items items</div>
-                            <div class="small text-muted-mm">@r.Categories categories</div>
-                        </td>
-                        <td class="text-nowrap">@r.Joined.ToString("dd MMM yyyy")</td>
-                        <td>
-                            @if (r.IsActive)
-                            {
-                                <span class="badge-soft">Active</span>
-                            }
-                            else
-                            {
-
-                                <span class="badge-off">Deactivated</span>
-                            }
-                        </td>
-                        <td>
-                            <div class="d-flex justify-content-end gap-1">
-                                @if (r.IsMain && r.IsActive)
-                                {
-                                    <a class="icon-btn" href="/m/@r.Slug" target="_blank" title="View public menu"><i class="bi bi-box-arrow-up-right"></i></a>
-                                }
-                                else
-                                {
-                                    <span class="icon-btn" style="opacity:.35;cursor:not-allowed" title="@(r.IsMain ? "Menu is offline" : "Sample restaurant (no public menu in the demo)")"><i class="bi bi-box-arrow-up-right"></i></span>
-                                }
-                                <button type="button" class="btn btn-sm @(r.IsActive ? "btn-ghost" : "btn-soft")"
-                                        data-toggle data-id="@r.Id" data-name="@r.Name" data-active="@(r.IsActive ? "1" : "0")">
-                                    @if (r.IsActive)
-                                    {
-                                        <text><i class="bi bi-pause-circle me-1"></i>Deactivate</text>
-                                    }
-                                    else
-                                    {
-
-                                        <text><i class="bi bi-play-circle me-1"></i>Activate</text>
-                                    }
-                                </button>
-                            </div>
-                        </td>
-                    </tr>
-                }
-            </tbody>
+            @foreach (var r in Model)
+            {
+                @await Html.PartialAsync("_RestaurantRow", r)
+            }
         </table>
     </div>
 

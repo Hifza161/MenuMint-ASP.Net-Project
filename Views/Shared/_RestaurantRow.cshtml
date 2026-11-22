@@ -1,0 +1,56 @@
+﻿@model AdminRowVm
+<tr data-search="@((Model.Name + " " + Model.OwnerName + " " + Model.OwnerEmail).ToLower())" data-status="@(Model.IsActive ? "1" : "0")">
+    <td>
+        <div class="d-flex align-items-center gap-3">
+            <div class="r-avatar">@Model.Name[0]</div>
+            <div class="min-w-0">
+                <div class="fw-bold text-truncate">@Model.Name</div>
+                <div class="small text-muted-mm text-truncate">/m/@Model.Slug</div>
+            </div>
+        </div>
+    </td>
+    <td>
+        <div class="fw-semibold">@Model.OwnerName</div>
+        <div class="small text-muted-mm">@Model.OwnerEmail</div>
+    </td>
+    <td>
+        <div class="fw-semibold">@Model.Items items</div>
+        <div class="small text-muted-mm">@Model.Categories categories</div>
+    </td>
+    <td class="text-nowrap">@Model.Joined.ToString("dd MMM yyyy")</td>
+    <td>
+        @if (Model.IsActive)
+        {
+            <span class="badge-soft">Active</span>
+        }
+        else
+        {
+
+            <span class="badge-off">Deactivated</span>
+        }
+    </td>
+    <td>
+        <div class="d-flex justify-content-end gap-1">
+            @if (Model.IsActive)
+            {
+                <a class="icon-btn" href="/m/@Model.Slug" target="_blank" title="View public menu"><i class="bi bi-box-arrow-up-right"></i></a>
+            }
+            else
+            {
+                <span class="icon-btn" style="opacity:.35;cursor:not-allowed" title="Menu is offline"><i class="bi bi-box-arrow-up-right"></i></span>
+            }
+            <button type="button" class="btn btn-sm @(Model.IsActive ? "btn-ghost" : "btn-soft")"
+                    data-toggle data-id="@Model.Id" data-name="@Model.Name" data-active="@(Model.IsActive ? "1" : "0")">
+                @if (Model.IsActive)
+                {
+                    <text><i class="bi bi-pause-circle me-1"></i>Deactivate</text>
+                }
+                else
+                {
+
+                    <text><i class="bi bi-play-circle me-1"></i>Activate</text>
+                }
+            </button>
+        </div>
+    </td>
+</tr>

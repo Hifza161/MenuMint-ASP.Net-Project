@@ -1,8 +1,8 @@
 using MenuMint.Data;
 using MenuMint.Data.Repositories;
 using MenuMint.Interfaces;
-using MenuMint.Services;
 using MenuMint.Models;
+using MenuMint.Services;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
@@ -10,25 +10,15 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllersWithViews();
 
-// Identity tables live in SQL Server via EF Core
+// ---------- Database ----------
+// Identity tables: Entity Framework Core
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
     options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
 
+// Business tables: Dapper through a connection factory
 builder.Services.AddSingleton<IDbConnectionFactory, SqlConnectionFactory>();
 
-builder.Services.AddScoped<IRestaurantRepository, RestaurantRepository>();
-builder.Services.AddScoped<ICategoryRepository, CategoryRepository>();
-builder.Services.AddScoped<IMenuItemRepository, MenuItemRepository>();
-builder.Services.AddScoped<IPublicMenuRepository, PublicMenuRepository>();
-builder.Services.AddScoped<IAdminRepository, AdminRepository>();
-
-builder.Services.AddHttpContextAccessor();   // lets a service see the current user
-builder.Services.AddScoped<ISlugService, SlugService>();
-builder.Services.AddScoped<IImageStorageService, ImageStorageService>();
-builder.Services.AddScoped<ICurrentRestaurantService, CurrentRestaurantService>();
-builder.Services.AddScoped<IRestaurantSetupService, RestaurantSetupService>();
-
-// ASP.NET Core Identity: users + roles
+// ---------- Identity: users + roles, cookie authentication ----------
 builder.Services.AddIdentity<ApplicationUser, IdentityRole>(options =>
 {
     options.User.RequireUniqueEmail = true;
@@ -45,7 +35,9 @@ builder.Services.AddIdentity<ApplicationUser, IdentityRole>(options =>
 .AddEntityFrameworkStores<ApplicationDbContext>()
 .AddDefaultTokenProviders();
 
-// Cookie authentication settings
+// A deactivated owner is signed out on the very next request (not after 30 minutes)
+builder.Services.Configure<SecurityStampValidatorOptions>(o => o.ValidationInterval = TimeSpan.Zero);
+
 builder.Services.ConfigureApplicationCookie(options =>
 {
     options.LoginPath = "/Account/Login";
@@ -57,8 +49,23 @@ builder.Services.ConfigureApplicationCookie(options =>
     options.Cookie.Name = "MenuMint.Auth";
 });
 
+// ---------- Repositories (interfaces in /Interfaces, implementations in /Data/Repositories) ----------
+builder.Services.AddScoped<IRestaurantRepository, RestaurantRepository>();
+builder.Services.AddScoped<ICategoryRepository, CategoryRepository>();
+builder.Services.AddScoped<IMenuItemRepository, MenuItemRepository>();
+builder.Services.AddScoped<IPublicMenuRepository, PublicMenuRepository>();
+builder.Services.AddScoped<IAdminRepository, AdminRepository>();
+
+// ---------- Services ----------
+builder.Services.AddHttpContextAccessor();   // lets a service see the current user
+builder.Services.AddScoped<ISlugService, SlugService>();
+builder.Services.AddScoped<IImageStorageService, ImageStorageService>();
+builder.Services.AddScoped<ICurrentRestaurantService, CurrentRestaurantService>();
+builder.Services.AddScoped<IRestaurantSetupService, RestaurantSetupService>();
+
 var app = builder.Build();
 
+// ---------- HTTP pipeline ----------
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Home/Error");
@@ -78,12 +85,16 @@ app.MapControllerRoute(
     name: "default",
     pattern: "{controller=Home}/{action=Index}/{id?}");
 
-// Create roles + default admin on startup
+// ---------- Startup: database, roles, admin, optional demo data (ONE block) ----------
 using (var scope = app.Services.CreateScope())
 {
     var sp = scope.ServiceProvider;
-    await DbInitializer.InitializeAsync(sp);   // migrate Identity + create business tables
+
+    await DbInitializer.InitializeAsync(sp);   // Identity migrations + business tables
     await IdentitySeeder.SeedAsync(sp);        // roles + default admin
+
+    if (app.Configuration.GetValue<bool>("SeedDemoData"))
+        await DemoDataSeeder.SeedAsync(sp);    // sample restaurants for the admin pages
 }
 
 app.Run();

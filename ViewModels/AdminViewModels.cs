@@ -11,7 +11,6 @@ public class AdminRowVm
     public int Categories { get; set; }
     public DateTime Joined { get; set; }
     public bool IsActive { get; set; }
-    public bool IsMain { get; set; }
 }
 
 public class MonthBarVm
@@ -26,9 +25,11 @@ public class AdminDashboardViewModel
     public int Active { get; set; }
     public int Inactive { get; set; }
     public int TotalItems { get; set; }
+
     public List<MonthBarVm> Months { get; set; } = new();
     public List<AdminRowVm> Recent { get; set; } = new();
     public List<AdminRowVm> Largest { get; set; } = new();
     public List<AdminRowVm> Deactivated { get; set; } = new();
+
     public int ActivePercent => Total == 0 ? 0 : (int)Math.Round(Active * 100.0 / Total);
 }

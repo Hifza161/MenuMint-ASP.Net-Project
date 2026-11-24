@@ -1,6 +1,5 @@
 ﻿using Dapper;
 using MenuMint.Interfaces;
-using MenuMint.Interfaces;
 using MenuMint.Models;
 
 namespace MenuMint.Data.Repositories;

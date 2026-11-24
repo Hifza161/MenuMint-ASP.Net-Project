@@ -1,4 +1,4 @@
-﻿using MenuMint.Data;
+﻿using MenuMint.Interfaces;
 using MenuMint.ViewModels;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -8,13 +8,17 @@ namespace MenuMint.Controllers;
 [AllowAnonymous]
 public class MenuController : Controller
 {
-    [HttpGet("m/{slug}")]
-    public IActionResult Show(string slug)
-    {
-        // TODO (ADO.NET step): SELECT restaurant WHERE Slug = @slug
-        var r = DemoStore.Restaurant;
+    private readonly IPublicMenuRepository _menus;
 
-        if (!string.Equals(r.Slug, slug, StringComparison.OrdinalIgnoreCase))
+    public MenuController(IPublicMenuRepository menus) => _menus = menus;
+
+    [HttpGet("m/{slug}")]
+    public async Task<IActionResult> Show(string slug)
+    {
+        // One database round trip: restaurant + active categories + items (Dapper QueryMultiple)
+        var menu = await _menus.GetBySlugAsync(slug);
+
+        if (menu is null)
         {
             Response.StatusCode = 404;
             ViewData["Heading"] = "We couldn't find that menu";
@@ -22,6 +26,7 @@ public class MenuController : Controller
             return View("Unavailable");
         }
 
+        var r = menu.Restaurant;
         if (!r.IsActive)
         {
             Response.StatusCode = 404;
@@ -30,30 +35,6 @@ public class MenuController : Controller
             return View("Unavailable");
         }
 
-        var sections = DemoStore.Categories
-            .Where(c => c.IsActive)
-            .OrderBy(c => c.DisplayOrder)
-            .Select(c => new PublicSectionVm
-            {
-                CategoryId = c.CategoryId,
-                Name = c.Name,
-                Items = DemoStore.Items
-                    .Where(i => i.CategoryId == c.CategoryId)
-                    .OrderByDescending(i => i.IsAvailable)
-                    .ThenBy(i => i.Name)
-                    .Select(i => new PublicItemVm
-                    {
-                        Name = i.Name,
-                        Description = i.Description,
-                        Price = i.Price,
-                        Emoji = i.Emoji,
-                        ImagePath = i.ImagePath,
-                        IsAvailable = i.IsAvailable
-                    }).ToList()
-            })
-            .Where(s => s.Items.Any())
-            .ToList();
-
         return View(new PublicMenuViewModel
         {
             Name = r.Name,
@@ -61,8 +42,21 @@ public class MenuController : Controller
             Address = r.Address,
             Phone = r.Phone,
             LogoPath = r.LogoPath,
-            Sections = sections,
-            CoverPath = r.CoverPath
+            CoverPath = r.CoverPath,
+            Sections = menu.Sections.Select(s => new PublicSectionVm
+            {
+                CategoryId = s.Category.CategoryId,
+                Name = s.Category.Name,
+                Items = s.Items.Select(i => new PublicItemVm
+                {
+                    Name = i.Name,
+                    Description = i.Description,
+                    Price = i.Price,
+                    Emoji = string.IsNullOrWhiteSpace(i.Emoji) ? "🍽️" : i.Emoji,
+                    ImagePath = i.ImagePath,
+                    IsAvailable = i.IsAvailable
+                }).ToList()
+            }).ToList()
         });
     }
 }

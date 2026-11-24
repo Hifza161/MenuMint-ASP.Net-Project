@@ -1,5 +1,6 @@
 ﻿@{
     ViewData["Title"] = "Digital menus, instantly updated";
+    var demoSlug = ViewData["DemoSlug"] as string;
 }
 
 <!-- ================= HERO ================= -->
@@ -88,7 +89,10 @@
             <div class="scan-copy">
                 <h2 class="display-6">Point the camera.<br />The menu opens.</h2>
                 <p>No app and no sign-up. Guests scan the code on the table and see today's prices and what's sold out.</p>
-                <a href="/m/@MenuMint.Data.DemoStore.Restaurant.Slug" target="_blank" class="btn btn-mint">Open a live menu</a>
+                @if (demoSlug is not null)
+                {
+                    <a href="/m/@demoSlug" target="_blank" class="btn btn-mint">Open a live menu</a>
+                }
             </div>
             <img class="scan-photo" src="~/images/scenes/table-scan.jpg" alt="A guest scanning a QR code on a restaurant table" loading="lazy" />
         </div>
@@ -120,9 +124,12 @@
             <div class="section-eyebrow">Live demo</div>
             <h2 class="display-6 mt-2">Flip a switch. Watch the menu change.</h2>
             <p class="text-muted-mm">Edit the owner panel on the left. The customer's phone updates instantly.</p>
-            <a href="/m/@MenuMint.Data.DemoStore.Restaurant.Slug" target="_blank" class="btn btn-soft btn-sm mt-1">
-                <i class="bi bi-box-arrow-up-right me-1"></i> Open a real menu page
-            </a>
+            @if (demoSlug is not null)
+            {
+                <a href="/m/@demoSlug" target="_blank" class="btn btn-soft btn-sm mt-1">
+                    <i class="bi bi-box-arrow-up-right me-1"></i> Open a real menu page
+                </a>
+            }
         </div>
         <div class="row g-5 align-items-center justify-content-center">
             <div class="col-lg-5" data-reveal>

@@ -4,11 +4,13 @@ using MenuMint.Models;
 
 namespace MenuMint.Data.Repositories;
 
-public class CategoryRepository : ICategoryRepository
+public class CategoryRepository : TenantRepository<Category>, ICategoryRepository
 {
-    private readonly IDbConnectionFactory _factory;
+    public CategoryRepository(IDbConnectionFactory factory) : base(factory) { }
 
-    public CategoryRepository(IDbConnectionFactory factory) => _factory = factory;
+    protected override string TableName => "dbo.Categories";
+    protected override string KeyColumn => "CategoryId";
+    protected override string OrderBy => "DisplayOrder";
 
     public async Task<List<CategorySummary>> GetSummariesAsync(int restaurantId)
     {
@@ -20,26 +22,8 @@ public class CategoryRepository : ICategoryRepository
             GROUP BY c.CategoryId, c.Name, c.DisplayOrder, c.IsActive
             ORDER BY c.DisplayOrder;";
 
-        using var db = _factory.CreateConnection();
+        using var db = Factory.CreateConnection();
         return (await db.QueryAsync<CategorySummary>(sql, new { restaurantId })).ToList();
-    }
-
-    public async Task<List<Category>> GetAllAsync(int restaurantId)
-    {
-        using var db = _factory.CreateConnection();
-        return (await db.QueryAsync<Category>(
-            @"SELECT CategoryId, RestaurantId, Name, DisplayOrder, IsActive
-              FROM dbo.Categories WHERE RestaurantId = @restaurantId ORDER BY DisplayOrder",
-            new { restaurantId })).ToList();
-    }
-
-    public async Task<Category?> GetAsync(int categoryId, int restaurantId)
-    {
-        using var db = _factory.CreateConnection();
-        return await db.QuerySingleOrDefaultAsync<Category>(
-            @"SELECT CategoryId, RestaurantId, Name, DisplayOrder, IsActive
-              FROM dbo.Categories WHERE CategoryId = @categoryId AND RestaurantId = @restaurantId",
-            new { categoryId, restaurantId });
     }
 
     public async Task<bool> NameExistsAsync(int restaurantId, string name, int? excludeCategoryId = null)
@@ -49,7 +33,7 @@ public class CategoryRepository : ICategoryRepository
             WHERE RestaurantId = @restaurantId AND Name = @name
               AND (@excludeCategoryId IS NULL OR CategoryId <> @excludeCategoryId);";
 
-        using var db = _factory.CreateConnection();
+        using var db = Factory.CreateConnection();
         return await db.ExecuteScalarAsync<int>(sql, new { restaurantId, name, excludeCategoryId }) > 0;
     }
 
@@ -62,13 +46,13 @@ public class CategoryRepository : ICategoryRepository
             SELECT @restaurantId, @name, ISNULL(MAX(DisplayOrder), 0) + 1
             FROM dbo.Categories WHERE RestaurantId = @restaurantId;";
 
-        using var db = _factory.CreateConnection();
+        using var db = Factory.CreateConnection();
         return await db.ExecuteScalarAsync<int>(sql, new { restaurantId, name });
     }
 
     public async Task<bool> RenameAsync(int categoryId, int restaurantId, string name)
     {
-        using var db = _factory.CreateConnection();
+        using var db = Factory.CreateConnection();
         return await db.ExecuteAsync(
             "UPDATE dbo.Categories SET Name = @name WHERE CategoryId = @categoryId AND RestaurantId = @restaurantId",
             new { categoryId, restaurantId, name }) > 0;
@@ -76,7 +60,7 @@ public class CategoryRepository : ICategoryRepository
 
     public async Task<bool> SetActiveAsync(int categoryId, int restaurantId, bool isActive)
     {
-        using var db = _factory.CreateConnection();
+        using var db = Factory.CreateConnection();
         return await db.ExecuteAsync(
             "UPDATE dbo.Categories SET IsActive = @isActive WHERE CategoryId = @categoryId AND RestaurantId = @restaurantId",
             new { categoryId, restaurantId, isActive }) > 0;
@@ -84,7 +68,7 @@ public class CategoryRepository : ICategoryRepository
 
     public async Task<bool> MoveAsync(int categoryId, int restaurantId, bool up)
     {
-        using var db = _factory.CreateConnection();
+        using var db = Factory.CreateConnection();
         db.Open();
         using var tx = db.BeginTransaction();   // if anything throws, the transaction rolls back on dispose
 
@@ -127,12 +111,14 @@ public class CategoryRepository : ICategoryRepository
             WHERE CategoryId = @categoryId AND RestaurantId = @restaurantId
               AND NOT EXISTS (SELECT 1 FROM dbo.MenuItems WHERE CategoryId = @categoryId);";
 
-        using var db = _factory.CreateConnection();
-        var rows = await db.ExecuteAsync(sql, new { categoryId, restaurantId });
-        if (rows > 0) return DeleteCategoryResult.Deleted;
+        using var db = Factory.CreateConnection();
+        if (await db.ExecuteAsync(sql, new { categoryId, restaurantId }) > 0)
+            return DeleteCategoryResult.Deleted;
 
-        // Nothing deleted: either it does not exist for this restaurant, or it still has items
-        var exists = await GetAsync(categoryId, restaurantId);
-        return exists is null ? DeleteCategoryResult.NotFound : DeleteCategoryResult.HasItems;
+        // Nothing deleted: either it is not this restaurant's, or it still has items.
+        // ExistsAsync is the generic method inherited from TenantRepository.
+        return await ExistsAsync(categoryId, restaurantId)
+            ? DeleteCategoryResult.HasItems
+            : DeleteCategoryResult.NotFound;
     }
 }

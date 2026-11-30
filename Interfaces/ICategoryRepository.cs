@@ -2,15 +2,12 @@
 
 namespace MenuMint.Interfaces;
 
-public interface ICategoryRepository
+public interface ICategoryRepository : ITenantRepository<Category>
 {
-    /// <summary>All categories of a restaurant with their item counts, in display order.</summary>
+    // Inherited: GetAllAsync(rid), GetByIdAsync(id, rid), ExistsAsync(id, rid), CountAsync(rid)
+
+    /// <summary>All categories with their item counts, in display order.</summary>
     Task<List<CategorySummary>> GetSummariesAsync(int restaurantId);
-
-    /// <summary>Plain category list (for dropdowns), in display order.</summary>
-    Task<List<Category>> GetAllAsync(int restaurantId);
-
-    Task<Category?> GetAsync(int categoryId, int restaurantId);
 
     Task<bool> NameExistsAsync(int restaurantId, string name, int? excludeCategoryId = null);
 
@@ -20,7 +17,7 @@ public interface ICategoryRepository
     Task<bool> RenameAsync(int categoryId, int restaurantId, string name);
     Task<bool> SetActiveAsync(int categoryId, int restaurantId, bool isActive);
 
-    /// <summary>Swaps the category with its neighbour above or below, inside a transaction.</summary>
+    /// <summary>Swaps the category with its neighbour, inside a transaction.</summary>
     Task<bool> MoveAsync(int categoryId, int restaurantId, bool up);
 
     Task<DeleteCategoryResult> DeleteAsync(int categoryId, int restaurantId);

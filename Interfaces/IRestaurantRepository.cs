@@ -2,17 +2,15 @@
 
 namespace MenuMint.Interfaces;
 
-public interface IRestaurantRepository
+public interface IRestaurantRepository : IRepository<Restaurant>
 {
-    Task<Restaurant?> GetByIdAsync(int restaurantId);
+    // Inherited: GetAllAsync, GetByIdAsync, ExistsAsync, CountAsync, AddAsync, UpdateAsync, DeleteAsync
+
     Task<Restaurant?> GetByOwnerIdAsync(string ownerUserId);
     Task<Restaurant?> GetBySlugAsync(string slug);
     Task<bool> SlugExistsAsync(string slug);
 
-    /// <summary>Inserts the restaurant and returns its new id.</summary>
-    Task<int> CreateAsync(Restaurant restaurant);
-
-    /// <summary>Updates name, description, address, phone, logo and cover. The slug never changes.</summary>
+    /// <summary>Updates name, description, address, phone, logo and cover only.</summary>
     Task<bool> UpdateProfileAsync(Restaurant restaurant);
 
     Task<bool> SetActiveAsync(int restaurantId, bool isActive);

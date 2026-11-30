@@ -30,7 +30,7 @@ public class RestaurantSetupService : IRestaurantSetupService
 
             try
             {
-                return await _restaurants.CreateAsync(new Restaurant
+                return await _restaurants.AddAsync(new Restaurant
                 {
                     OwnerUserId = ownerUserId,
                     Name = name,

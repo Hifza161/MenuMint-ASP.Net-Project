@@ -85,7 +85,7 @@ public class OwnerController : Controller
     public async Task<IActionResult> Dashboard()
     {
         var r = (await _current.GetAsync())!;
-        var categories = await _categories.GetSummariesAsync(r.RestaurantId);
+        var categoryCount = await _categories.CountAsync(r.RestaurantId);   // generic ITenantRepository method
         var counts = await _items.GetCountsAsync(r.RestaurantId);
         var recent = await _items.GetRecentAsync(r.RestaurantId, 4);
 
@@ -94,7 +94,7 @@ public class OwnerController : Controller
             OwnerName = (string)ViewData["OwnerName"]!,
             RestaurantName = r.Name,
             Slug = r.Slug,
-            CategoryCount = categories.Count,
+            CategoryCount = categoryCount,
             ItemCount = counts.Total,
             AvailableCount = counts.Available,
             SoldOutCount = counts.SoldOut,
@@ -273,7 +273,7 @@ public class OwnerController : Controller
     public async Task<IActionResult> ToggleCategory(int id)
     {
         var rid = await RidAsync();
-        var cat = await _categories.GetAsync(id, rid);
+        var cat = await _categories.GetByIdAsync(id, rid);
         if (cat is null)
             return await CategoryResultAsync(rid, "⚠️ That category no longer exists.", error: true);
 
@@ -295,7 +295,7 @@ public class OwnerController : Controller
     public async Task<IActionResult> DeleteCategory(int id)
     {
         var rid = await RidAsync();
-        var cat = await _categories.GetAsync(id, rid);
+        var cat = await _categories.GetByIdAsync(id, rid);
         if (cat is null)
             return await CategoryResultAsync(rid, "⚠️ That category no longer exists.", error: true);
 
@@ -420,7 +420,7 @@ public class OwnerController : Controller
 
         if (id.HasValue)
         {
-            var it = await _items.GetAsync(id.Value, rid);
+            var it = await _items.GetByIdAsync(id.Value, rid);
             if (it is null) return NotFound();
 
             vm.MenuItemId = it.MenuItemId;
@@ -445,7 +445,7 @@ public class OwnerController : Controller
         MenuItem? existing = null;
         if (model.MenuItemId > 0)
         {
-            existing = await _items.GetAsync(model.MenuItemId, rid);
+            existing = await _items.GetByIdAsync(model.MenuItemId, rid);
             if (existing is null) return NotFound();
         }
 

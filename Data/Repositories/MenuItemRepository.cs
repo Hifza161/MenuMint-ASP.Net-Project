@@ -1,15 +1,16 @@
 ﻿using Dapper;
 using MenuMint.Interfaces;
-using MenuMint.Interfaces;
 using MenuMint.Models;
 
 namespace MenuMint.Data.Repositories;
 
-public class MenuItemRepository : IMenuItemRepository
+public class MenuItemRepository : TenantRepository<MenuItem>, IMenuItemRepository
 {
-    private readonly IDbConnectionFactory _factory;
+    public MenuItemRepository(IDbConnectionFactory factory) : base(factory) { }
 
-    public MenuItemRepository(IDbConnectionFactory factory) => _factory = factory;
+    protected override string TableName => "dbo.MenuItems";
+    protected override string KeyColumn => "MenuItemId";
+    protected override string OrderBy => "Name";
 
     // Constant column list (no user input)
     private const string ItemColumns =
@@ -24,7 +25,7 @@ public class MenuItemRepository : IMenuItemRepository
             WHERE i.RestaurantId = @restaurantId
             ORDER BY c.DisplayOrder, i.Name;";
 
-        using var db = _factory.CreateConnection();
+        using var db = Factory.CreateConnection();
         return (await db.QueryAsync<MenuItemRow>(sql, new { restaurantId })).ToList();
     }
 
@@ -37,19 +38,8 @@ public class MenuItemRepository : IMenuItemRepository
             WHERE i.RestaurantId = @restaurantId
             ORDER BY i.MenuItemId DESC;";
 
-        using var db = _factory.CreateConnection();
+        using var db = Factory.CreateConnection();
         return (await db.QueryAsync<MenuItemRow>(sql, new { restaurantId, take })).ToList();
-    }
-
-    public async Task<MenuItem?> GetAsync(int menuItemId, int restaurantId)
-    {
-        const string sql = @"
-            SELECT " + ItemColumns + @"
-            FROM dbo.MenuItems i
-            WHERE i.MenuItemId = @menuItemId AND i.RestaurantId = @restaurantId;";
-
-        using var db = _factory.CreateConnection();
-        return await db.QuerySingleOrDefaultAsync<MenuItem>(sql, new { menuItemId, restaurantId });
     }
 
     public async Task<int> CreateAsync(MenuItem item)
@@ -62,7 +52,7 @@ public class MenuItemRepository : IMenuItemRepository
             WHERE EXISTS (SELECT 1 FROM dbo.Categories
                           WHERE CategoryId = @CategoryId AND RestaurantId = @RestaurantId);";
 
-        using var db = _factory.CreateConnection();
+        using var db = Factory.CreateConnection();
         return await db.ExecuteScalarAsync<int?>(sql, item) ?? 0;
     }
 
@@ -76,7 +66,7 @@ public class MenuItemRepository : IMenuItemRepository
               AND EXISTS (SELECT 1 FROM dbo.Categories
                           WHERE CategoryId = @CategoryId AND RestaurantId = @RestaurantId);";
 
-        using var db = _factory.CreateConnection();
+        using var db = Factory.CreateConnection();
         return await db.ExecuteAsync(sql, item) > 0;
     }
 
@@ -89,7 +79,7 @@ public class MenuItemRepository : IMenuItemRepository
             OUTPUT INSERTED.IsAvailable AS IsAvailable, INSERTED.Name AS Name
             WHERE MenuItemId = @menuItemId AND RestaurantId = @restaurantId;";
 
-        using var db = _factory.CreateConnection();
+        using var db = Factory.CreateConnection();
         return await db.QuerySingleOrDefaultAsync<ItemToggleResult>(sql, new { menuItemId, restaurantId });
     }
 
@@ -100,7 +90,7 @@ public class MenuItemRepository : IMenuItemRepository
             OUTPUT DELETED.Name AS Name, DELETED.ImagePath AS ImagePath
             WHERE MenuItemId = @menuItemId AND RestaurantId = @restaurantId;";
 
-        using var db = _factory.CreateConnection();
+        using var db = Factory.CreateConnection();
         return await db.QuerySingleOrDefaultAsync<DeletedItem>(sql, new { menuItemId, restaurantId });
     }
 
@@ -113,7 +103,7 @@ public class MenuItemRepository : IMenuItemRepository
             FROM dbo.MenuItems
             WHERE RestaurantId = @restaurantId;";
 
-        using var db = _factory.CreateConnection();
+        using var db = Factory.CreateConnection();
         return await db.QuerySingleAsync<ItemCounts>(sql, new { restaurantId });
     }
 }

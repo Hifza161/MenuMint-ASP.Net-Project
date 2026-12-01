@@ -48,6 +48,15 @@ builder.Services.ConfigureApplicationCookie(options =>
     options.Cookie.HttpOnly = true;
     options.Cookie.Name = "MenuMint.Auth";
 });
+// ---------- Session (in-memory store) ----------
+builder.Services.AddDistributedMemoryCache();
+builder.Services.AddSession(options =>
+{
+    options.Cookie.Name = "MenuMint.Session";
+    options.Cookie.HttpOnly = true;
+    options.Cookie.IsEssential = true;                  // works without a cookie-consent banner
+    options.IdleTimeout = TimeSpan.FromMinutes(30);
+});
 
 // ---------- Repositories (interfaces in /Interfaces, implementations in /Data/Repositories) ----------
 builder.Services.AddScoped<IRestaurantRepository, RestaurantRepository>();
@@ -77,6 +86,8 @@ app.UseStatusCodePagesWithReExecute("/Home/Status", "?code={0}");
 app.UseHttpsRedirection();
 app.UseStaticFiles();
 app.UseRouting();
+
+app.UseSession();
 
 app.UseAuthentication();   // must come BEFORE UseAuthorization
 app.UseAuthorization();

@@ -163,6 +163,7 @@ public class AccountController : Controller
     [HttpPost, Authorize, ValidateAntiForgeryToken]
     public async Task<IActionResult> Logout()
     {
+        HttpContext.Session.Clear();               // forget filters and preferences of this person
         await _signInManager.SignOutAsync();
         return RedirectToAction("Index", "Home");
     }

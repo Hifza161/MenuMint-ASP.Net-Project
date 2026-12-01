@@ -1,4 +1,5 @@
-﻿using MenuMint.Interfaces;
+﻿using MenuMint.Extensions;
+using MenuMint.Interfaces;
 using MenuMint.Models;
 using MenuMint.ViewModels;
 using Microsoft.AspNetCore.Authorization;
@@ -11,6 +12,8 @@ namespace MenuMint.Controllers;
 [Authorize(Roles = "Admin")]
 public class AdminController : Controller
 {
+    private const string FilterKey = "admin.restaurants.filter";   // session key
+
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly IAdminRepository _admin;
     private readonly IRestaurantRepository _restaurants;
@@ -35,12 +38,12 @@ public class AdminController : Controller
     }
 
     // ---------- DASHBOARD ----------
+    // The "Largest menus" card is a view component (LargestMenusViewComponent), so it is not loaded here.
     public async Task<IActionResult> Dashboard()
     {
         var stats = await _admin.GetStatsAsync();
         var months = await _admin.GetMonthlySignupsAsync(6);
         var recent = await _admin.GetRecentAsync(5);
-        var largest = await _admin.GetLargestAsync(5);
         var inactive = await _admin.GetInactiveAsync();
 
         return View(new AdminDashboardViewModel
@@ -55,7 +58,6 @@ public class AdminController : Controller
                 Count = m.Count
             }).ToList(),
             Recent = recent.Select(ToRow).ToList(),
-            Largest = largest.Select(ToRow).ToList(),
             Deactivated = inactive.Select(ToRow).ToList()
         });
     }
@@ -63,8 +65,23 @@ public class AdminController : Controller
     // ---------- RESTAURANTS ----------
     public async Task<IActionResult> Restaurants()
     {
-        var rows = await _admin.GetRestaurantsAsync();
-        return View(rows.Select(ToRow).ToList());
+        // SESSION: restore the search text and status filter from the admin's last visit
+        var state = HttpContext.Session.GetObject<AdminListState>(FilterKey) ?? new AdminListState();
+        var search = NormalizeSearch(state.Search);
+        var status = NormalizeStatus(state.Status);
+
+        var rows = await _admin.SearchRestaurantsAsync(search, ToActive(status));
+        var stats = await _admin.GetStatsAsync();
+
+        return View(new AdminRestaurantsViewModel
+        {
+            Rows = rows.Select(ToRow).ToList(),
+            Search = search,
+            Status = status,
+            Total = stats.Total,
+            Active = stats.Active,
+            Inactive = stats.Inactive
+        });
     }
 
     // AJAX: the table rows for the current search text and status filter (partial view)
@@ -117,11 +134,13 @@ public class AdminController : Controller
             return RedirectToAction(nameof(Restaurants));
         }
 
-        q = q?.Trim();
-        if (q is { Length: > 100 }) q = q[..100];
-        bool? active = status switch { "1" => true, "0" => false, _ => null };
+        var search = NormalizeSearch(q);
+        var statusValue = NormalizeStatus(status);
 
-        var rows = await _admin.SearchRestaurantsAsync(q, active);
+        // SESSION: remember the filter, so it is still there when the admin comes back to this page
+        HttpContext.Session.SetObject(FilterKey, new AdminListState { Search = search, Status = statusValue });
+
+        var rows = await _admin.SearchRestaurantsAsync(search, ToActive(statusValue));
         var stats = await _admin.GetStatsAsync();
 
         Response.Headers["X-Counts"] = $"{stats.Total},{stats.Active},{stats.Inactive}";
@@ -133,6 +152,16 @@ public class AdminController : Controller
 
         return PartialView("_RestaurantRows", rows.Select(ToRow).ToList());
     }
+
+    private static string NormalizeSearch(string? q)
+    {
+        q = (q ?? "").Trim();
+        return q.Length > 100 ? q[..100] : q;
+    }
+
+    private static string NormalizeStatus(string? status) => status is "1" or "0" ? status : "all";
+
+    private static bool? ToActive(string status) => status switch { "1" => true, "0" => false, _ => null };
 
     private static AdminRowVm ToRow(AdminRestaurantRow x) => new()
     {

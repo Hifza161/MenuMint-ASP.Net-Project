@@ -4025,7 +4025,17 @@ a:not([class]), a.fw-bold {
 }
 
 
+/* Sidebar restaurant badge (view component): logo support */
+.side-rest-icon {
+    overflow: hidden;
+}
 
+    .side-rest-icon img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+    }
 
 
 

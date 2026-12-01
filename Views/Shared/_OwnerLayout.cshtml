@@ -35,13 +35,7 @@
                 Menu<span class="mint">Mint</span>
             </a>
 
-            <div class="side-rest">
-                <div class="side-rest-icon"><i class="bi bi-shop"></i></div>
-                <div class="min-w-0">
-                    <div class="side-rest-name">@restaurant</div>
-                    <div class="side-rest-sub">Restaurant owner</div>
-                </div>
-            </div>
+            @await Component.InvokeAsync("RestaurantBadge")
 
             <nav class="side-nav">
                 <div class="side-label">Manage</div>

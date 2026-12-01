@@ -1,7 +1,8 @@
-﻿@model List<MenuMint.ViewModels.AdminRowVm>
+﻿@model MenuMint.ViewModels.AdminRestaurantsViewModel
 @{
     Layout = "_AdminLayout";
     ViewData["Title"] = "Restaurants";
+    var filtered = !string.IsNullOrEmpty(Model.Search) || Model.Status != "all";
 }
 
 <div class="page-head" data-reveal>
@@ -11,13 +12,16 @@
 <div class="toolbar" data-reveal>
     <div class="search-box">
         <i class="bi bi-search"></i>
-        <input id="rSearch" class="form-control" placeholder="Search by restaurant, owner or email…" autocomplete="off" />
+        <input id="rSearch" class="form-control" placeholder="Search by restaurant, owner or email…" autocomplete="off" value="@Model.Search" />
     </div>
     <div class="chip-scroll" id="rStatus">
-        <button type="button" class="chip active" data-status="all">All <small data-count="all">@Model.Count</small></button>
-        <button type="button" class="chip" data-status="1">Active <small data-count="active">@Model.Count(r => r.IsActive)</small></button>
-        <button type="button" class="chip" data-status="0">Deactivated <small data-count="inactive">@Model.Count(r => !r.IsActive)</small></button>
+        <button type="button" class="chip @(Model.Status == "all" ? "active" : "")" data-status="all">All <small data-count="all">@Model.Total</small></button>
+        <button type="button" class="chip @(Model.Status == "1" ? "active" : "")" data-status="1">Active <small data-count="active">@Model.Active</small></button>
+        <button type="button" class="chip @(Model.Status == "0" ? "active" : "")" data-status="0">Deactivated <small data-count="inactive">@Model.Inactive</small></button>
     </div>
+    <button type="button" id="rClear" class="btn btn-link btn-sm text-muted-mm @(filtered ? "" : "d-none")">
+        <i class="bi bi-x-circle me-1"></i> Clear filters
+    </button>
 </div>
 
 <div class="mm-card p-0 overflow-hidden" data-reveal>
@@ -34,7 +38,7 @@
                 </tr>
             </thead>
             <tbody id="rBody">
-                @await Html.PartialAsync("_RestaurantRows", Model)
+                @await Html.PartialAsync("_RestaurantRows", Model.Rows)
             </tbody>
         </table>
     </div>
@@ -66,7 +70,14 @@
             const body = document.getElementById('rBody');
             const search = document.getElementById('rSearch');
             const chips = document.getElementById('rStatus');
-            let status = 'all', q = '', timer = null, controller = null;
+            const clear = document.getElementById('rClear');
+
+            // Starting values come from the session (restored by the controller)
+            let status = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Status));
+            let q = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Search));
+            let timer = null, controller = null;
+
+            const syncClear = () => clear.classList.toggle('d-none', !q && status === 'all');
 
             // Chip numbers come from the server in the X-Counts header ("all,active,inactive")
             function applyCounts(headers) {
@@ -77,7 +88,8 @@
                 document.querySelector('[data-count="inactive"]').textContent = inactive;
             }
 
-            // AJAX #1: search and filter. The server runs the SQL query and returns the rows (partial view).
+            // AJAX #1: search and filter. The server runs the SQL query, returns the rows (partial view)
+            // and stores the filter in the session.
             async function load() {
                 controller?.abort();                         // a newer request cancels the older one
                 const mine = controller = new AbortController();
@@ -88,7 +100,7 @@
                         headers: { 'X-Requested-With': 'XMLHttpRequest' },
                         credentials: 'same-origin'
                     });
-                    if (res.redirected) { location.href = res.url; return; }   // session expired
+                    if (res.redirected) { location.href = res.url; return; }   // session expired: go to the login page
                     if (!res.ok) throw new Error('HTTP ' + res.status);
                     body.innerHTML = await res.text();
                     applyCounts(res.headers);
@@ -101,6 +113,7 @@
 
             search.addEventListener('input', () => {
                 q = search.value.trim();
+                syncClear();
                 clearTimeout(timer);
                 timer = setTimeout(load, 300);               // debounce: wait until typing pauses
             });
@@ -110,6 +123,14 @@
                 chips.querySelectorAll('.chip').forEach(x => x.classList.remove('active'));
                 b.classList.add('active');
                 status = b.dataset.status;
+                syncClear();
+                load();
+            });
+
+            clear.addEventListener('click', () => {
+                search.value = ''; q = ''; status = 'all';
+                chips.querySelectorAll('.chip').forEach(x => x.classList.toggle('active', x.dataset.status === 'all'));
+                syncClear();
                 load();
             });
 

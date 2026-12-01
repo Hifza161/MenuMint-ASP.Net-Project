@@ -12,6 +12,8 @@ namespace MenuMint.Controllers;
 [Authorize(Roles = "Owner")]
 public class OwnerController : Controller
 {
+    private const string LastCategoryKey = "owner.lastCategoryId";   // session key
+
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly ICurrentRestaurantService _current;
     private readonly IRestaurantSetupService _setup;
@@ -432,6 +434,14 @@ public class OwnerController : Controller
             vm.IsAvailable = it.IsAvailable;
             vm.ExistingImagePath = it.ImagePath;
         }
+        else
+        {
+            // SESSION: a new dish starts in the category used for the previous one
+            // (only if that category still exists and is still this restaurant's)
+            var last = HttpContext.Session.GetInt32(LastCategoryKey);
+            if (last is int lastId && await _categories.ExistsAsync(lastId, rid))
+                vm.CategoryId = lastId;
+        }
 
         await FillCategoriesAsync(vm, rid);
         return View(vm);
@@ -501,6 +511,7 @@ public class OwnerController : Controller
         }
 
         _images.Delete(oldImage);
+        if (existing is null) HttpContext.Session.SetInt32(LastCategoryKey, item.CategoryId);   // SESSION: remember for the next new dish
         TempData["Success"] = existing is null ? $"✅ \"{item.Name}\" added to your menu." : $"✅ \"{item.Name}\" updated.";
         return RedirectToAction(nameof(Items));
     }

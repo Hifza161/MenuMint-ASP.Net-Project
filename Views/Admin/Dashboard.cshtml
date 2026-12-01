@@ -4,7 +4,6 @@
     Layout = "_AdminLayout";
     ViewData["Title"] = "Admin dashboard";
     var max = Math.Max(1, Model.Months.Max(m => m.Count));
-    var maxItems = Math.Max(1, Model.Largest.Any() ? Model.Largest.Max(r => r.Items) : 1);
     var adminName = ViewData["AdminName"] as string ?? "Admin";
 }
 
@@ -117,22 +116,7 @@
             </div>
         </div>
 
-        <div class="mm-card p-4" data-reveal>
-            <div class="d-flex justify-content-between align-items-center mb-3">
-                <h5 class="m-0">Largest menus</h5>
-                <a href="/Admin/Restaurants" class="small fw-bold">View all</a>
-            </div>
-            @foreach (var r in Model.Largest)
-            {
-                <div class="rank-row">
-                    <div class="rank-top">
-                        <span class="text-truncate fw-semibold">@r.Name</span>
-                        <span class="small text-muted-mm text-nowrap">@r.Items items</span>
-                    </div>
-                    <div class="rank-track"><div class="rank-fill" style="--w:@(r.Items * 100 / maxItems)%"></div></div>
-                </div>
-            }
-        </div>
+        @await Component.InvokeAsync("LargestMenus", new { take = 5 })
     </div>
 
 </div>

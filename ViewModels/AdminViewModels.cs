@@ -28,7 +28,6 @@ public class AdminDashboardViewModel
 
     public List<MonthBarVm> Months { get; set; } = new();
     public List<AdminRowVm> Recent { get; set; } = new();
-    public List<AdminRowVm> Largest { get; set; } = new();
     public List<AdminRowVm> Deactivated { get; set; } = new();
 
     public int ActivePercent => Total == 0 ? 0 : (int)Math.Round(Active * 100.0 / Total);

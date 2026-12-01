@@ -1,0 +1,17 @@
+﻿@model RestaurantBadgeVm
+<div class="side-rest">
+    <div class="side-rest-icon">
+        @if (!string.IsNullOrEmpty(Model.LogoPath))
+        {
+            <img src="@Model.LogoPath" alt="" />
+        }
+        else
+        {
+            <i class="bi bi-shop"></i>
+        }
+    </div>
+    <div class="min-w-0">
+        <div class="side-rest-name">@Model.Name</div>
+        <div class="side-rest-sub">/m/@Model.Slug</div>
+    </div>
+</div>

@@ -4041,3 +4041,54 @@ a:not([class]), a.fw-bold {
 
 
 
+
+
+
+
+
+
+
+
+
+
+/* ===== SignalR: live status ===== */
+.pm-pill.offline .live-dot {
+    background: #ffcf6a;
+    animation: none;
+    box-shadow: none;
+}
+
+.viewer-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: .5rem;
+    padding: .45rem .95rem;
+    border-radius: 999px;
+    background: var(--mm-mint-50);
+    border: 1px solid var(--mm-border);
+    color: var(--mm-muted);
+    font-size: .85rem;
+    font-weight: 600;
+}
+
+    .viewer-chip b {
+        color: var(--mm-ink);
+    }
+
+    .viewer-chip .live-dot {
+        background: var(--mm-border);
+        box-shadow: none;
+        animation: none;
+    }
+
+    .viewer-chip.active {
+        border-color: var(--mm-mint-300);
+        color: var(--mm-mint-700);
+    }
+
+        .viewer-chip.active .live-dot {
+            background: var(--mm-mint-500);
+            animation: pulse 1.8s infinite;
+        }
+
+

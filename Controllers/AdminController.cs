@@ -18,13 +18,15 @@ public class AdminController : Controller
     private readonly IAdminRepository _admin;
     private readonly IRestaurantRepository _restaurants;
     private readonly ILogger<AdminController> _logger;
+    private readonly IMenuNotifier _notifier;
 
     public AdminController(UserManager<ApplicationUser> userManager, IAdminRepository admin,
-        IRestaurantRepository restaurants, ILogger<AdminController> logger)
+    IRestaurantRepository restaurants, IMenuNotifier notifier, ILogger<AdminController> logger)
     {
         _userManager = userManager;
         _admin = admin;
         _restaurants = restaurants;
+        _notifier = notifier;
         _logger = logger;
     }
 
@@ -118,6 +120,8 @@ public class AdminController : Controller
 
             if (!activate) await _userManager.UpdateSecurityStampAsync(owner);   // signs the owner out of open sessions
         }
+
+        await _notifier.MenuChangedAsync(r.Slug, activate ? "activated" : "deactivated");   // open guest pages react at once
 
         return await RowsAsync(q, status, activate
             ? $"✅ \"{r.Name}\" is active again. Its public menu is back online."

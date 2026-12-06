@@ -8,9 +8,14 @@
 }
 
 <!-- Greeting -->
-<div class="mb-4" data-reveal>
-    <h2 class="h3 mb-1">Hello, @firstName 👋</h2>
-    <p class="text-muted-mm mb-0">Here's how <strong>@Model.RestaurantName</strong> is doing today.</p>
+<div class="d-flex flex-wrap align-items-end justify-content-between gap-3 mb-4" data-reveal>
+    <div>
+        <h2 class="h3 mb-1">Hello, @firstName 👋</h2>
+        <p class="text-muted-mm mb-0">Here's how <strong>@Model.RestaurantName</strong> is doing today.</p>
+    </div>
+    <span class="viewer-chip" id="viewerChip" title="Guests who have your menu open right now">
+        <span class="live-dot"></span> <b id="viewerCount">0</b> <span id="viewerLabel">guests viewing now</span>
+    </span>
 </div>
 
 <!-- Stats -->
@@ -135,3 +140,32 @@
         </div>
     </div>
 </div>
+
+
+
+@section Scripts {
+    <script src="~/lib/signalr/dist/browser/signalr.min.js"></script>
+    <script>
+        (function () {
+            if (typeof signalR === 'undefined') return;
+            const chip = document.getElementById('viewerChip');
+            const num = document.getElementById('viewerCount');
+            const label = document.getElementById('viewerLabel');
+
+            const connection = new signalR.HubConnectionBuilder()
+                .withUrl('/hubs/menu')
+                .withAutomaticReconnect()
+                .build();
+
+            connection.on('viewers', n => {
+                num.textContent = n;
+                label.textContent = n === 1 ? 'guest viewing now' : 'guests viewing now';
+                chip.classList.toggle('active', n > 0);
+            });
+
+            const join = () => connection.invoke('JoinOwner').catch(() => {});
+            connection.onreconnected(join);
+            connection.start().then(join).catch(() => chip.classList.add('d-none'));   // no connection: hide the chip
+        })();
+    </script>
+}

@@ -1,6 +1,7 @@
 ﻿using MenuMint.Interfaces;
 using MenuMint.Models;
 using MenuMint.ViewModels;
+using MenuMint.Filters;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -10,6 +11,9 @@ using Microsoft.AspNetCore.Mvc.Rendering;
 namespace MenuMint.Controllers;
 
 [Authorize(Roles = "Owner")]
+
+[Authorize(Roles = "Owner")]
+[NotifyMenuChanged]
 public class OwnerController : Controller
 {
     private const string LastCategoryKey = "owner.lastCategoryId";   // session key

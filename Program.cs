@@ -3,6 +3,7 @@ using MenuMint.Data.Repositories;
 using MenuMint.Interfaces;
 using MenuMint.Models;
 using MenuMint.Services;
+using MenuMint.Hubs;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
@@ -71,6 +72,11 @@ builder.Services.AddScoped<ISlugService, SlugService>();
 builder.Services.AddScoped<IImageStorageService, ImageStorageService>();
 builder.Services.AddScoped<ICurrentRestaurantService, CurrentRestaurantService>();
 builder.Services.AddScoped<IRestaurantSetupService, RestaurantSetupService>();
+// ---------- SignalR (live menu) ----------
+builder.Services.AddSignalR();
+builder.Services.AddSingleton<IViewerTracker, ViewerTracker>();
+builder.Services.AddScoped<IMenuNotifier, MenuNotifier>();
+
 
 var app = builder.Build();
 
@@ -95,6 +101,8 @@ app.UseAuthorization();
 app.MapControllerRoute(
     name: "default",
     pattern: "{controller=Home}/{action=Index}/{id?}");
+
+app.MapHub<MenuHub>("/hubs/menu");
 
 // ---------- Startup: database, roles, admin, optional demo data (ONE block) ----------
 using (var scope = app.Services.CreateScope())

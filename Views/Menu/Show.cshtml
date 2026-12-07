@@ -290,19 +290,18 @@
                 if (text) text.textContent = live ? 'Live menu' : 'Reconnecting…';
             }
 
-            let refreshTimer = null, refreshCtl = null;
-            async function refreshMenu() {
-                refreshCtl?.abort();                                // a newer refresh replaces an older one
-                const ctl = refreshCtl = new AbortController();
-                try {
-                    const res = await fetch(location.pathname + location.search, {
-                        cache: 'no-store', signal: ctl.signal, credentials: 'same-origin',
-                        headers: { 'X-Requested-With': 'XMLHttpRequest' }
-                    });
-                    if (res.status === 404) { location.reload(); return; }   // the menu was deactivated: show the unavailable page
-                    if (!res.ok) return;
+         let refreshTimer = null;
 
-                    const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
+        // Called when SignalR says "the menu changed": ask the server for the current page and swap the content in.
+        // Note: inside this file "$" is already a short name for getElementById, so we write "jQuery" in full.
+        function refreshMenu() {
+            jQuery.ajax({
+                url: location.pathname + location.search,
+                type: 'GET',
+                cache: false,                                        // never use a stored copy of the page
+
+                success: function (html) {
+                    const doc = new DOMParser().parseFromString(html, 'text/html');
                     const fresh = doc.querySelector('.pm-wrap');
                     if (!fresh) { location.reload(); return; }
 
@@ -312,10 +311,12 @@
                     showStatus();
                     window.scrollTo(0, y);
                     MM.toast('✨ The menu was just updated');
-                } catch (err) {
-                    if (err.name !== 'AbortError') console.warn('Live refresh failed', err);
+                },
+                error: function (xhr) {
+                    if (xhr.status === 404) location.reload();       // menu deactivated: show the "unavailable" page
                 }
-            }
+            });
+        }
 
             initMenu();
 

@@ -66,94 +66,113 @@
 
 @section Scripts {
     <script>
-        (function () {
-            const body = document.getElementById('rBody');
-            const search = document.getElementById('rSearch');
-            const chips = document.getElementById('rStatus');
-            const clear = document.getElementById('rClear');
+        $(function () {
+            var body = $('#rBody');
+            var search = $('#rSearch');
+            var chips = $('#rStatus');
+            var clear = $('#rClear');
+            var timer = null;
 
-            // Starting values come from the session (restored by the controller)
-            let status = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Status));
-            let q = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Search));
-            let timer = null, controller = null;
+            // Starting values come from the session (the controller restored them)
+            var status = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Status));
+            var q = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Search));
 
-            const syncClear = () => clear.classList.toggle('d-none', !q && status === 'all');
-
-            // Chip numbers come from the server in the X-Counts header ("all,active,inactive")
-            function applyCounts(headers) {
-                const raw = headers.get('X-Counts'); if (!raw) return;
-                const [all, active, inactive] = raw.split(',');
-                document.querySelector('[data-count="all"]').textContent = all;
-                document.querySelector('[data-count="active"]').textContent = active;
-                document.querySelector('[data-count="inactive"]').textContent = inactive;
+            // The "Clear filters" button is only visible while a filter is active
+            function showClear() {
+                clear.toggleClass('d-none', !q && status === 'all');
             }
 
-            // AJAX #1: search and filter. The server runs the SQL query, returns the rows (partial view)
-            // and stores the filter in the session.
-            async function load() {
-                controller?.abort();                         // a newer request cancels the older one
-                const mine = controller = new AbortController();
-                body.classList.add('ajax-busy');
-                try {
-                    const res = await fetch('/Admin/RestaurantRows?' + new URLSearchParams({ q, status }), {
-                        signal: mine.signal,
-                        headers: { 'X-Requested-With': 'XMLHttpRequest' },
-                        credentials: 'same-origin'
-                    });
-                    if (res.redirected) { location.href = res.url; return; }   // session expired: go to the login page
-                    if (!res.ok) throw new Error('HTTP ' + res.status);
-                    body.innerHTML = await res.text();
-                    applyCounts(res.headers);
-                } catch (err) {
-                    if (err.name !== 'AbortError') MM.toast('⚠️ Could not load the list. Please try again.');
-                } finally {
-                    if (controller === mine) body.classList.remove('ajax-busy');
-                }
+            // The numbers on the chips come from the server in the X-Counts header: "all,active,inactive"
+            function updateCounts(xhr) {
+                var raw = xhr.getResponseHeader('X-Counts');
+                if (!raw) return;
+                var parts = raw.split(',');
+                $('[data-count="all"]').text(parts[0]);
+                $('[data-count="active"]').text(parts[1]);
+                $('[data-count="inactive"]').text(parts[2]);
             }
 
-            search.addEventListener('input', () => {
-                q = search.value.trim();
-                syncClear();
+            // AJAX #1: ask the server for the rows that match the search text and the status
+            function loadRows() {
+                body.addClass('ajax-busy');
+
+                $.ajax({
+                    url: '/Admin/RestaurantRows',
+                    type: 'GET',
+                    data: { q: q, status: status },                      // becomes ?q=...&status=...
+
+                    success: function (html, textStatus, xhr) {
+                        if (html.indexOf('<html') !== -1) { window.location.reload(); return; }   // session expired
+                        body.html(html);
+                        updateCounts(xhr);
+                    },
+                    error: function () {
+                        MM.toast('⚠️ Could not load the list. Please try again.');
+                    },
+                    complete: function () {
+                        body.removeClass('ajax-busy');
+                    }
+                });
+            }
+
+            // Typing in the search box: wait 300 ms after the last key, then ask the server
+            search.on('input', function () {
+                q = $(this).val().trim();
+                showClear();
                 clearTimeout(timer);
-                timer = setTimeout(load, 300);               // debounce: wait until typing pauses
+                timer = setTimeout(loadRows, 300);
             });
 
-            chips.addEventListener('click', e => {
-                const b = e.target.closest('.chip'); if (!b) return;
-                chips.querySelectorAll('.chip').forEach(x => x.classList.remove('active'));
-                b.classList.add('active');
-                status = b.dataset.status;
-                syncClear();
-                load();
+            // Status chips
+            chips.on('click', '.chip', function () {
+                chips.find('.chip').removeClass('active');
+                $(this).addClass('active');
+                status = $(this).attr('data-status');
+                showClear();
+                loadRows();
             });
 
-            clear.addEventListener('click', () => {
-                search.value = ''; q = ''; status = 'all';
-                chips.querySelectorAll('.chip').forEach(x => x.classList.toggle('active', x.dataset.status === 'all'));
-                syncClear();
-                load();
+            // Clear filters
+            clear.on('click', function () {
+                search.val('');
+                q = '';
+                status = 'all';
+                chips.find('.chip').removeClass('active').filter('[data-status="all"]').addClass('active');
+                showClear();
+                loadRows();
             });
 
-            // AJAX #2: activate / deactivate (ajax.js posts the form); refresh the chip counts afterwards
-            body.addEventListener('ajax:updated', e => applyCounts(e.detail.headers));
+            // AJAX #2: activate / deactivate. ajax.js sends the form; afterwards we refresh the chip numbers
+            body.on('ajax:updated', function (e, xhr) {
+                updateCounts(xhr);
+            });
 
-            // Event delegation: the rows are replaced by AJAX
-            const modal = new bootstrap.Modal(document.getElementById('confirmModal'));
-            document.addEventListener('click', e => {
-                const b = e.target.closest('[data-toggle]'); if (!b) return;
-                const active = b.dataset.active === '1';
-                document.getElementById('cmId').value = b.dataset.id;
-                document.getElementById('cmQ').value = q;
-                document.getElementById('cmStatus').value = status;
-                document.getElementById('cmIcon').textContent = active ? '⏸️' : '▶️';
-                document.getElementById('cmTitle').textContent = active ? 'Deactivate restaurant?' : 'Activate restaurant?';
-                document.getElementById('cmText').innerHTML = active
-                    ? `<strong>${b.dataset.name}</strong>'s menu goes offline and its owner is signed out.`
-                    : `<strong>${b.dataset.name}</strong>'s menu is visible to guests again and the owner can log in.`;
-                document.getElementById('cmBtn').textContent = active ? 'Deactivate' : 'Activate';
-                document.getElementById('cmBtn').className = 'btn ' + (active ? 'btn-danger' : 'btn-mint');
+            // Confirm window: fill it in when a Deactivate / Activate button is clicked
+            var modal = new bootstrap.Modal(document.getElementById('confirmModal'));
+
+            $(document).on('click', '[data-toggle]', function () {
+                var button = $(this);
+                var active = button.attr('data-active') === '1';
+                var name = button.attr('data-name');
+                var text = active
+                    ? "'s menu goes offline and its owner is signed out."
+                    : "'s menu is visible to guests again and the owner can log in.";
+
+                $('#cmId').val(button.attr('data-id'));
+                $('#cmQ').val(q);
+                $('#cmStatus').val(status);
+                $('#cmIcon').text(active ? '⏸️' : '▶️');
+                $('#cmTitle').text(active ? 'Deactivate restaurant?' : 'Activate restaurant?');
+
+                // .text() (not .html()) for the name, so a restaurant called "<script>" cannot run code
+                $('#cmText').empty().append($('<strong>').text(name)).append(document.createTextNode(text));
+
+                $('#cmBtn').text(active ? 'Deactivate' : 'Activate')
+                           .attr('class', 'btn ' + (active ? 'btn-danger' : 'btn-mint'));
                 modal.show();
             });
-        })();
+
+            showClear();
+        });
     </script>
 }

@@ -1,47 +1,67 @@
-﻿(function () {
-    'use strict';
+﻿// ajax.js
+// Sends any <form data-ajax> in the background (AJAX) using jQuery, then puts the
+// HTML that the server sends back into the page. The page is NOT reloaded.
 
-    // Forms marked  data-ajax  data-ajax-target="#selector"  [data-ajax-close="#modalSelector"]
-    document.addEventListener('submit', async e => {
-        const form = e.target.closest('form[data-ajax]');
-        if (!form || e.defaultPrevented) return;      // defaultPrevented: client-side validation said no
-        e.preventDefault();
+$(function () {
 
-        const target = document.querySelector(form.dataset.ajaxTarget);
-        if (!target) { form.submit(); return; }
+    // Meaning: "whenever a form that has the attribute data-ajax is submitted, run this function".
+    // We attach it to the document so it also works for forms that appear later.
+    $(document).on('submit', 'form[data-ajax]', function (e) {
 
-        const buttons = form.querySelectorAll('button, input[type=submit]');
-        buttons.forEach(b => b.disabled = true);      // no double submits
-        target.classList.add('ajax-busy');
+        // 1. Get what we need
+        var form = $(this);
 
-        try {
-            const res = await fetch(form.action, {
-                method: 'POST',
-                body: new FormData(form),             // includes the anti-forgery token
-                headers: { 'X-Requested-With': 'XMLHttpRequest' },
-                credentials: 'same-origin'
-            });
+        if (e.isDefaultPrevented()) return;       // the page's own validation already stopped this submit
+        e.preventDefault();                        // stop the normal submit (it would reload the page)
 
-            if (res.redirected) { window.location.href = res.url; return; }   // session expired: go to the login page
-            if (!res.ok) throw new Error('HTTP ' + res.status);
+        var target = $(form.data('ajaxTarget'));   // data-ajax-target="#catList": the area to refresh
+        var buttons = form.find('button, input[type=submit]');
 
-            target.innerHTML = await res.text();
-            target.querySelectorAll('[data-reveal]').forEach(el => el.classList.add('revealed'));
+        // 2. Show that we are working
+        buttons.prop('disabled', true);            // so the user cannot click twice
+        target.addClass('ajax-busy');              // fades the area while waiting
 
-            const message = res.headers.get('X-Toast');
-            const isError = res.headers.get('X-Toast-Error') === '1';
-            if (message) MM.toast(decodeURIComponent(message), isError ? 4500 : 2600);
+        // 3. Send the request in the background
+        $.ajax({
+            url: form.attr('action'),              // where the form posts to, e.g. /Owner/SaveCategory
+            type: 'POST',
+            data: form.serialize(),                // all fields as text, including the anti-forgery token
 
-            if (!isError && form.dataset.ajaxClose) {
-                const modalEl = document.querySelector(form.dataset.ajaxClose);
-                if (modalEl) bootstrap.Modal.getInstance(modalEl)?.hide();
+            // 4a. The server answered successfully
+            success: function (html, status, xhr) {
+
+                // A normal partial view never contains <html>. If we got a whole page,
+                // the session expired and we were sent to the login page, so reload.
+                if (html.indexOf('<html') !== -1) { window.location.reload(); return; }
+
+                target.html(html);                                   // replace the old content with the new
+                target.find('[data-reveal]').addClass('revealed');   // make sure new cards are visible
+
+                // The server sends the toast text in a response header
+                var message = xhr.getResponseHeader('X-Toast');
+                var isError = xhr.getResponseHeader('X-Toast-Error') === '1';
+                if (message) MM.toast(decodeURIComponent(message), isError ? 4500 : 2600);
+
+                // Close the modal window if the action worked
+                var modalSelector = form.data('ajaxClose');          // data-ajax-close="#catModal"
+                if (modalSelector && !isError) {
+                    bootstrap.Modal.getInstance($(modalSelector)[0])?.hide();
+                }
+
+                // Tell the page "this area changed" (the Items and Admin pages listen for it)
+                target.trigger('ajax:updated', [xhr]);
+            },
+
+            // 4b. The request failed
+            error: function () {
+                MM.toast('⚠️ Something went wrong. Please try again.');
+            },
+
+            // 5. Runs in both cases: switch the buttons back on
+            complete: function () {
+                target.removeClass('ajax-busy');
+                buttons.prop('disabled', false);
             }
-            target.dispatchEvent(new CustomEvent('ajax:updated', { bubbles: true, detail: { headers: res.headers } }));
-        } catch (err) {
-            MM.toast('⚠️ Something went wrong. Please try again.');
-        } finally {
-            target.classList.remove('ajax-busy');
-            buttons.forEach(b => b.disabled = false);
-        }
+        });
     });
-})();
+});

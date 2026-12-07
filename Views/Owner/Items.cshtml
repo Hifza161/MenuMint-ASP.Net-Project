@@ -71,94 +71,109 @@ else
 
 @section Scripts {
     <script>
-        (function () {
-            const grid = document.getElementById('itemGrid');
-            if (!grid) return;                                   // no categories yet: nothing to wire up
+        $(function () {
+            var grid = $('#itemGrid');
+            if (grid.length === 0) return;               // no categories yet, nothing to set up
 
-            const tools = document.getElementById('itemTools');
-            const search = document.getElementById('itemSearch');
-            const noResults = document.getElementById('noResults');
-            const counter = document.getElementById('resultCount');
-            const catChips = document.getElementById('catChips');
-            let cat = 'all', status = 'all', q = '', cols = [];
+            var tools = $('#itemTools');
+            var noResults = $('#noResults');
+            var counter = $('#resultCount');
+            var category = 'all', status = 'all', query = '';
 
-            // Re-reads the cards from the page. Runs at start and after every AJAX update of the grid.
+            // Updates the numbers on the category tabs and shows or hides the toolbar
             function refresh() {
-                cols = [...grid.querySelectorAll('.item-col')];
+                var cards = grid.find('.item-col');
 
-                catChips.querySelectorAll('.chip').forEach(chip => {
-                    const key = chip.dataset.cat;
-                    const n = key === 'all' ? cols.length : cols.filter(c => c.dataset.cat === key).length;
-                    const small = chip.querySelector('small');
-                    if (small) small.textContent = n;
+                $('#catChips .chip').each(function () {
+                    var key = $(this).attr('data-cat');                  // 'all' or a category id
+                    var n = (key === 'all') ? cards.length : cards.filter('[data-cat="' + key + '"]').length;
+                    $(this).find('small').text(n);
                 });
 
-                tools.classList.toggle('d-none', cols.length === 0);
+                tools.toggleClass('d-none', cards.length === 0);
                 apply();
             }
 
+            // Shows only the cards that match the search text, the category and the status
             function apply() {
-                let shown = 0;
-                cols.forEach(c => {
-                    const ok = (cat === 'all' || c.dataset.cat === cat)
-                            && (status === 'all' || c.dataset.avail === status)
-                            && c.dataset.name.includes(q);
-                    c.classList.toggle('d-none', !ok);
+                var cards = grid.find('.item-col');
+                var shown = 0;
+
+                cards.each(function () {
+                    var card = $(this);
+                    var ok = (category === 'all' || card.attr('data-cat') === category)
+                          && (status === 'all' || card.attr('data-avail') === status)
+                          && card.attr('data-name').indexOf(query) !== -1;
+                    card.toggleClass('d-none', !ok);
                     if (ok) shown++;
                 });
-                noResults.classList.toggle('d-none', cols.length === 0 || shown !== 0);
-                counter.textContent = shown === cols.length ? '' : `Showing ${shown} of ${cols.length} dishes`;
+
+                noResults.toggleClass('d-none', cards.length === 0 || shown !== 0);
+                counter.text(shown === cards.length ? '' : 'Showing ' + shown + ' of ' + cards.length + ' dishes');
             }
 
-            function chipGroup(id, key, set) {
-                const wrap = document.getElementById(id);
-                wrap.addEventListener('click', e => {
-                    const b = e.target.closest('.chip'); if (!b) return;
-                    wrap.querySelectorAll('.chip').forEach(x => x.classList.remove('active'));
-                    b.classList.add('active');
-                    set(b.dataset[key]); apply();
-                });
-            }
-            chipGroup('catChips', 'cat', v => cat = v);
-            chipGroup('statusChips', 'status', v => status = v);
-            search.addEventListener('input', () => { q = search.value.trim().toLowerCase(); apply(); });
-
-            // AJAX #1: availability switch (JSON response)
-            const token = document.querySelector('input[name="__RequestVerificationToken"]').value;
-            grid.addEventListener('change', async e => {
-                const input = e.target.closest('.avail-input'); if (!input) return;
-                const col = input.closest('.item-col');
-                try {
-                    const res = await fetch('@Url.Action("ToggleItem", "Owner")', {
-                        method: 'POST',
-                        headers: { 'RequestVerificationToken': token, 'Content-Type': 'application/x-www-form-urlencoded' },
-                        body: 'id=' + encodeURIComponent(input.dataset.id)
-                    });
-                    if (!res.ok) throw new Error();
-                    const data = await res.json();
-                    col.dataset.avail = data.available ? '1' : '0';
-                    col.querySelector('.item-card').classList.toggle('off', !data.available);
-                    col.querySelector('.avail-text').textContent = data.available ? 'Available' : 'Sold out';
-                    input.checked = data.available;
-                    MM.toast(`${data.name} is now ${data.available ? 'available ✅' : 'sold out 🚫'}`);
-                    apply();
-                } catch {
-                    input.checked = !input.checked;
-                    MM.toast('⚠️ Could not update. Please try again.');
-                }
+            // Category tabs and status buttons: mark the clicked one active, then filter again
+            $('#catChips').on('click', '.chip', function () {
+                $('#catChips .chip').removeClass('active');
+                $(this).addClass('active');
+                category = $(this).attr('data-cat');
+                apply();
             });
 
-            // AJAX #2: delete (partial view response). Event delegation, because the cards get replaced.
-            const delModal = new bootstrap.Modal(document.getElementById('delModal'));
-            grid.addEventListener('click', e => {
-                const b = e.target.closest('[data-delete]'); if (!b) return;
-                document.getElementById('delId').value = b.dataset.id;
-                document.getElementById('delName').textContent = b.dataset.name;
+            $('#statusChips').on('click', '.chip', function () {
+                $('#statusChips .chip').removeClass('active');
+                $(this).addClass('active');
+                status = $(this).attr('data-status');
+                apply();
+            });
+
+            $('#itemSearch').on('input', function () {
+                query = $(this).val().trim().toLowerCase();
+                apply();
+            });
+
+            // AJAX: the availability switch. We send the dish id and get JSON back.
+            // The anti-forgery token is read from the hidden field at the top of the page.
+            var token = $('input[name="__RequestVerificationToken"]').first().val();
+
+            grid.on('change', '.avail-input', function () {
+                var input = $(this);
+                var col = input.closest('.item-col');
+
+                $.ajax({
+                    url: '@Url.Action("ToggleItem", "Owner")',
+                    type: 'POST',
+                    data: { id: input.attr('data-id'), __RequestVerificationToken: token },
+                    dataType: 'json',                                    // we expect JSON back
+
+                    success: function (data) {
+                        col.attr('data-avail', data.available ? '1' : '0');
+                        col.find('.item-card').toggleClass('off', !data.available);
+                        col.find('.avail-text').text(data.available ? 'Available' : 'Sold out');
+                        input.prop('checked', data.available);
+                        MM.toast(data.name + ' is now ' + (data.available ? 'available ✅' : 'sold out 🚫'));
+                        apply();
+                    },
+                    error: function () {
+                        input.prop('checked', !input.prop('checked'));   // put the switch back
+                        MM.toast('⚠️ Could not update. Please try again.');
+                    }
+                });
+            });
+
+            // Delete: the button opens the confirm window; the form inside it is sent by ajax.js
+            var delModal = new bootstrap.Modal(document.getElementById('delModal'));
+
+            grid.on('click', '[data-delete]', function () {
+                $('#delId').val($(this).attr('data-id'));
+                $('#delName').text($(this).attr('data-name'));
                 delModal.show();
             });
-            grid.addEventListener('ajax:updated', refresh);
+
+            // ajax.js triggers this after it replaced the cards (after a delete)
+            grid.on('ajax:updated', refresh);
 
             refresh();
-        })();
+        });
     </script>
 }

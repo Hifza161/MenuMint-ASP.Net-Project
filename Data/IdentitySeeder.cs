@@ -18,7 +18,7 @@ public static class IdentitySeeder
             if (!await roleManager.RoleExistsAsync(role))
                 await roleManager.CreateAsync(new IdentityRole(role));
 
-        // Credentials come from configuration (appsettings.json, appsettings.Production.json or environment variables)
+        // Credentials come from configuration (appsettings.json or Azure app settings)
         var adminEmail = config["Admin:Email"] ?? "admin@menumint.com";
         var adminPassword = config["Admin:Password"] ?? "Admin12345";
 

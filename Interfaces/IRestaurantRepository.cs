@@ -15,4 +15,7 @@ public interface IRestaurantRepository : IRepository<Restaurant>
 
     Task<bool> SetActiveAsync(int restaurantId, bool isActive);
     Task<bool> MarkQrGeneratedAsync(int restaurantId);
+
+    /// <summary>Deletes the restaurant with its categories and items, all or nothing.</summary>
+    Task<bool> DeleteWithMenuAsync(int restaurantId);
 }

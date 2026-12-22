@@ -1,4 +1,8 @@
-﻿using MenuMint.Extensions;
+﻿using System.Diagnostics;
+using Dapper;
+using MenuMint.Authorization;
+using MenuMint.Data;
+using MenuMint.Extensions;
 using MenuMint.Interfaces;
 using MenuMint.Models;
 using MenuMint.ViewModels;
@@ -6,6 +10,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
+using Microsoft.Extensions.Caching.Distributed;
 
 namespace MenuMint.Controllers;
 
@@ -19,11 +24,18 @@ public class AdminController : Controller
     private readonly IRestaurantRepository _restaurants;
     private readonly ILogger<AdminController> _logger;
     private readonly IMenuNotifier _notifier;
+    private readonly ICategoryRepository _categories;
+    private readonly IMenuItemRepository _items;
+    private readonly IImageStorageService _images;
 
     public AdminController(UserManager<ApplicationUser> userManager, IAdminRepository admin,
-    IRestaurantRepository restaurants, IMenuNotifier notifier, ILogger<AdminController> logger)
+        IRestaurantRepository restaurants, ICategoryRepository categories, IMenuItemRepository items,
+        IImageStorageService images, IMenuNotifier notifier, ILogger<AdminController> logger)
     {
         _userManager = userManager;
+        _categories = categories;
+        _items = items;
+        _images = images;
         _admin = admin;
         _restaurants = restaurants;
         _notifier = notifier;
@@ -34,7 +46,7 @@ public class AdminController : Controller
 
     public override async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
     {
-        var name = (await _userManager.GetUserAsync(User))?.FullName;
+        var name = User.FindFirst(AppClaims.FullName)?.Value;   // a claim, so no database query
         ViewData["AdminName"] = string.IsNullOrWhiteSpace(name) ? "Platform Admin" : name;
         await next();
     }
@@ -64,6 +76,40 @@ public class AdminController : Controller
         });
     }
 
+    // ---------- SYSTEM STATUS ----------
+    // Services are injected into the action, because only this page needs them
+    public async Task<IActionResult> SystemStatus([FromServices] IDistributedCache cache,
+        [FromServices] IDbConnectionFactory database, [FromServices] IWebHostEnvironment env)
+    {
+        var model = new SystemStatusViewModel
+        {
+            CacheProvider = cache is MemoryDistributedCache ? "In-memory (no Redis configured)" : "Redis",
+            Environment = env.EnvironmentName
+        };
+
+        var timer = Stopwatch.StartNew();
+        try
+        {
+            var probe = Guid.NewGuid().ToString("N");
+            await cache.SetStringAsync("health:probe", probe,
+                new DistributedCacheEntryOptions { AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(1) });
+            model.CacheOk = await cache.GetStringAsync("health:probe") is not null;
+        }
+        catch (Exception ex) { _logger.LogWarning(ex, "Cache health check failed."); }
+        model.CacheMilliseconds = timer.ElapsedMilliseconds;
+
+        timer.Restart();
+        try
+        {
+            using var db = database.CreateConnection();
+            model.DatabaseOk = await db.ExecuteScalarAsync<int>("SELECT 1") == 1;
+        }
+        catch (Exception ex) { _logger.LogWarning(ex, "Database health check failed."); }
+        model.DatabaseMilliseconds = timer.ElapsedMilliseconds;
+
+        return View(model);
+    }
+
     // ---------- RESTAURANTS ----------
     public async Task<IActionResult> Restaurants()
     {
@@ -91,8 +137,63 @@ public class AdminController : Controller
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public Task<IActionResult> RestaurantRows(string? q, string? status) => RowsAsync(q, status, null);
 
+    // ---------- ONE RESTAURANT ----------
+    [HttpGet]
+    public async Task<IActionResult> Details(int id)
+    {
+        var r = await _restaurants.GetByIdAsync(id);
+        if (r is null) return NotFound();
+
+        var owner = await _userManager.FindByIdAsync(r.OwnerUserId);
+        return View(new AdminRestaurantDetailsViewModel
+        {
+            Restaurant = r,
+            OwnerName = owner?.FullName ?? "(account missing)",
+            OwnerEmail = owner?.Email ?? "",
+            Categories = await _categories.GetSummariesAsync(id),
+            Items = await _items.GetByRestaurantAsync(id)
+        });
+    }
+
+    // Permanent. The admin has to type the restaurant's name to confirm.
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> Toggle(int id, string? q, string? status)
+    [Authorize(Policy = Policies.DeleteRestaurants)]
+    public async Task<IActionResult> Delete(int id, string? confirmName)
+    {
+        var r = await _restaurants.GetByIdAsync(id);
+        if (r is null) return NotFound();
+
+        if (!string.Equals(confirmName?.Trim(), r.Name, StringComparison.Ordinal))
+        {
+            TempData["Error"] = "⚠️ The name did not match. Nothing was deleted.";
+            return RedirectToAction(nameof(Details), new { id });
+        }
+
+        // Remember the image files before the rows disappear
+        var images = (await _items.GetByRestaurantAsync(id)).Select(i => i.ImagePath)
+            .Append(r.LogoPath).Append(r.CoverPath).ToList();
+
+        await _restaurants.DeleteWithMenuAsync(id);
+
+        var owner = await _userManager.FindByIdAsync(r.OwnerUserId);
+        if (owner is not null)
+        {
+            var result = await _userManager.DeleteAsync(owner);
+            if (!result.Succeeded)
+                _logger.LogError("Restaurant {Id} was deleted but its owner {Owner} was not.", id, owner.Email);
+        }
+
+        foreach (var path in images) _images.Delete(path);
+        await _notifier.MenuChangedAsync(r.Slug, "deleted");   // also removes the cached menu
+
+        _logger.LogInformation("Admin {Admin} deleted restaurant {Id}.", User.Identity?.Name, id);
+        TempData["Success"] = $"🗑️ \"{r.Name}\" and its owner account were deleted.";
+        return RedirectToAction(nameof(Restaurants));
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    [Authorize(Policy = Policies.ManageRestaurants)]
+    public async Task<IActionResult> Toggle(int id, string? q, string? status, bool fromDetails = false)
     {
         var r = await _restaurants.GetByIdAsync(id);
         if (r is null)
@@ -123,9 +224,16 @@ public class AdminController : Controller
 
         await _notifier.MenuChangedAsync(r.Slug, activate ? "activated" : "deactivated");   // open guest pages react at once
 
-        return await RowsAsync(q, status, activate
+        var message = activate
             ? $"✅ \"{r.Name}\" is active again. Its public menu is back online."
-            : $"⏸️ \"{r.Name}\" was deactivated. Its menu is offline and the owner is signed out.");
+            : $"⏸️ \"{r.Name}\" was deactivated. Its menu is offline and the owner is signed out.";
+
+        if (fromDetails)
+        {
+            TempData["Success"] = message;
+            return RedirectToAction(nameof(Details), new { id });
+        }
+        return await RowsAsync(q, status, message);
     }
 
     // Normal request: toast through TempData + redirect (works without JavaScript).

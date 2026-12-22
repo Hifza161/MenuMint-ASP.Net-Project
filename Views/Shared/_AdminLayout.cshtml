@@ -1,6 +1,11 @@
-﻿@{
+﻿@using MenuMint.Authorization
+@using Microsoft.AspNetCore.Authorization
+@inject IAuthorizationService Auth
+@{
+    var controller = ViewContext.RouteData.Values["controller"]?.ToString() ?? "";
+    var canUsers = (await Auth.AuthorizeAsync(User, Policies.ManageUsers)).Succeeded;
     var action = ViewContext.RouteData.Values["action"]?.ToString() ?? "";
-    var adminName = ViewData["AdminName"] as string ?? "Admin";
+    var adminName = ViewData["AdminName"] as string ?? User.FindFirst(AppClaims.FullName)?.Value ?? "Admin";
     var initial = adminName.Length > 0 ? adminName[0].ToString().ToUpper() : "A";
     string Active(params string[] a) => a.Any(x => string.Equals(action, x, StringComparison.OrdinalIgnoreCase)) ? "active" : "";
 }
@@ -12,7 +17,7 @@
     <link rel="icon" type="image/svg+xml" href="~/favicon.svg" />
     <title>@ViewData["Title"] – MenuMint Admin</title>
     <script>
-        (function () { try { var t = localStorage.getItem('mm-theme'); if (t) document.documentElement.setAttribute('data-bs-theme', t); } catch (e) { } })();
+        (function() { try { var t = localStorage.getItem('mm-theme'); if (t) document.documentElement.setAttribute('data-bs-theme', t); } catch (e) { } })();
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -42,7 +47,13 @@
             <nav class="side-nav">
                 <div class="side-label">Platform</div>
                 <a class="side-link @Active("Dashboard")" href="/Admin/Dashboard"><i class="bi bi-speedometer2"></i> Dashboard</a>
-                <a class="side-link @Active("Restaurants")" href="/Admin/Restaurants"><i class="bi bi-shop-window"></i> Restaurants</a>
+                <a class="side-link @Active("Restaurants", "Details")" href="/Admin/Restaurants"><i class="bi bi-shop-window"></i> Restaurants</a>
+                @if (canUsers)
+                {
+                    <a class="side-link @(controller == "AdminUsers" ? "active" : "")" href="/AdminUsers"><i class="bi bi-people"></i> Accounts</a>
+                }
+                <a class="side-link @Active("SystemStatus")" href="/Admin/SystemStatus"><i class="bi bi-activity"></i> System status</a>
+                <a class="side-link" href="/Account/ChangePassword"><i class="bi bi-key"></i> Change password</a>
 
                 <div class="side-label">Shortcuts</div>
                 <a class="side-link" href="/" target="_blank"><i class="bi bi-house"></i> Visit website</a>

@@ -1,0 +1,74 @@
+﻿@model List<UserRowVm>
+@{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = "Accounts";
+}
+
+<div class="d-flex flex-wrap justify-content-between gap-2 mb-3">
+    <p class="page-lead m-0">All owners and admin staff. Owners are activated or deactivated on the Restaurants page.</p>
+    <a class="btn btn-mint" asp-action="Create"><i class="bi bi-person-plus me-1"></i> Add staff</a>
+</div>
+
+<div class="mm-card p-0 overflow-hidden">
+    <div class="table-wrap">
+        <table class="mm-table">
+            <thead>
+                <tr><th>Account</th><th>Role</th><th>Permissions</th><th>Status</th><th class="text-end">Actions</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var u in Model)
+                {
+                    <tr>
+                        <td>
+                            <div class="fw-bold">@u.FullName</div>
+                            <div class="small text-muted-mm">@u.Email</div>
+                        </td>
+                        <td>@u.Role</td>
+                        <td class="small">@(u.Permissions.Count == 0 ? "-" : string.Join(", ", u.Permissions))</td>
+                        <td>
+                            <span class="@(u.IsActive ? "badge-soft" : "badge-off")">@(u.IsActive ? "Active" : "Deactivated")</span>
+                            @if (u.IsLockedOut)
+                            {
+                                <span class="badge-off">Locked</span>
+                            }
+                        </td>
+                        <td>
+                            @if (u.CanModify)
+                            {
+                                <div class="d-flex flex-wrap justify-content-end gap-1">
+                                    <a class="btn btn-sm btn-ghost" asp-action="ResetPassword" asp-route-id="@u.Id">Reset password</a>
+                                    @if (u.IsLockedOut)
+                                    {
+                                        <form asp-action="Unlock" asp-route-id="@u.Id" method="post">
+                                            <button class="btn btn-sm btn-soft" type="submit">Unlock</button>
+                                        </form>
+                                    }
+                                    @if (u.Role == "Admin")
+                                    {
+                                        <a class="btn btn-sm btn-ghost" asp-action="Permissions" asp-route-id="@u.Id">Permissions</a>
+                                        <form asp-action="ToggleStaff" asp-route-id="@u.Id" method="post">
+                                            <button class="btn btn-sm btn-ghost" type="submit">@(u.IsActive ? "Deactivate" : "Activate")</button>
+                                        </form>
+                                        <form asp-action="DeleteStaff" asp-route-id="@u.Id" method="post" data-confirm="Remove this staff account?">
+                                            <button class="btn btn-sm btn-danger" type="submit">Remove</button>
+                                        </form>
+                                    }
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="small text-muted-mm text-end">Protected</div>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        $('form[data-confirm]').on('submit', function () { return window.confirm($(this).data('confirm')); });
+    </script>
+}

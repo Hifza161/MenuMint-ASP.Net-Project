@@ -64,4 +64,20 @@ public class RestaurantRepository : Repository<Restaurant>, IRestaurantRepositor
             "UPDATE dbo.Restaurants SET QrGeneratedAt = COALESCE(QrGeneratedAt, SYSUTCDATETIME()) WHERE RestaurantId = @restaurantId",
             new { restaurantId }) > 0;
     }
+
+    public async Task<bool> DeleteWithMenuAsync(int restaurantId)
+    {
+        using var db = Factory.CreateConnection();
+        db.Open();
+        using var tx = db.BeginTransaction();
+
+        // Items first: their foreign keys do not cascade. Categories are removed by the cascade.
+        await db.ExecuteAsync("DELETE FROM dbo.MenuItems WHERE RestaurantId = @restaurantId",
+            new { restaurantId }, tx);
+        var deleted = await db.ExecuteAsync("DELETE FROM dbo.Restaurants WHERE RestaurantId = @restaurantId",
+            new { restaurantId }, tx);
+
+        tx.Commit();
+        return deleted > 0;
+    }
 }

@@ -1,0 +1,95 @@
+﻿@model AdminRestaurantDetailsViewModel
+@using MenuMint.Authorization
+@using Microsoft.AspNetCore.Authorization
+@inject IAuthorizationService Auth
+@{
+    Layout = "_AdminLayout";
+    var r = Model.Restaurant;
+    ViewData["Title"] = r.Name;
+    var canManage = (await Auth.AuthorizeAsync(User, Policies.ManageRestaurants)).Succeeded;
+    var canDelete = (await Auth.AuthorizeAsync(User, Policies.DeleteRestaurants)).Succeeded;
+}
+
+<p><a href="/Admin/Restaurants" class="small fw-bold"><i class="bi bi-arrow-left"></i> All restaurants</a></p>
+
+<div class="row g-4">
+    <div class="col-xl-4">
+        <div class="mm-card p-4 mb-4">
+            @if (r.IsActive)
+            {
+                <span class="badge-soft">Active</span>
+            }
+            else
+            {
+                <span class="badge-off">Deactivated</span>
+            }
+            <h5 class="mt-3 mb-1">@r.Name</h5>
+            <p class="small text-muted-mm">@(string.IsNullOrWhiteSpace(r.Description) ? "No description yet." : r.Description)</p>
+            <p class="mb-1"><strong>Owner:</strong> @Model.OwnerName</p>
+            <p class="mb-1 text-break"><strong>Email:</strong> @Model.OwnerEmail</p>
+            <p class="mb-1"><strong>Address:</strong> @(string.IsNullOrWhiteSpace(r.Address) ? "-" : r.Address)</p>
+            <p class="mb-1"><strong>Phone:</strong> @(string.IsNullOrWhiteSpace(r.Phone) ? "-" : r.Phone)</p>
+            <p class="mb-3"><strong>Joined:</strong> @r.CreatedAt.ToString("dd MMM yyyy")</p>
+
+            <div class="d-flex flex-wrap gap-2">
+                @if (r.IsActive)
+                {
+                    <a class="btn btn-ghost btn-sm" href="/m/@r.Slug" target="_blank">View public menu</a>
+                }
+                @if (canManage)
+                {
+                    <form asp-action="Toggle" method="post">
+                        <input type="hidden" name="id" value="@r.RestaurantId" />
+                        <input type="hidden" name="fromDetails" value="true" />
+                        <button class="btn btn-soft btn-sm" type="submit">@(r.IsActive ? "Deactivate" : "Activate")</button>
+                    </form>
+                }
+            </div>
+        </div>
+
+        @if (canDelete)
+        {
+            <div class="mm-card p-4 border border-danger">
+                <h5 class="text-danger">Delete permanently</h5>
+                <p class="small text-muted-mm">Removes the restaurant, its menu, its photos and the owner account. This cannot be undone.</p>
+                <form asp-action="Delete" method="post">
+                    <input type="hidden" name="id" value="@r.RestaurantId" />
+                    <label class="form-label small" for="confirmName">Type <strong>@r.Name</strong> to confirm</label>
+                    <input class="form-control mb-2" id="confirmName" name="confirmName" autocomplete="off" required />
+                    <button class="btn btn-danger btn-sm" type="submit">Delete restaurant</button>
+                </form>
+            </div>
+        }
+    </div>
+
+    <div class="col-xl-8">
+        <div class="mm-card p-4">
+            <h5 class="mb-3">Menu (@Model.Items.Count items in @Model.Categories.Count categories)</h5>
+            @if (!Model.Categories.Any())
+            {
+                <p class="text-muted-mm mb-0">This restaurant has not created a menu yet.</p>
+            }
+            @foreach (var c in Model.Categories)
+            {
+                <h6 class="mt-3">@c.Name @if (!c.IsActive) {
+                    <span class="badge-off">Hidden</span>
+                }
+            </h6>
+            <div class="table-wrap">
+                <table class="mm-table">
+                    <tbody>
+                        @foreach (var i in Model.Items.Where(i => i.CategoryId == c.CategoryId))
+                        {
+                            <tr>
+                                <td>@i.Emoji @i.Name</td>
+                                <td class="text-nowrap">Rs @i.Price.ToString("N0")</td>
+                                <td class="text-end">@(i.IsAvailable ? "Available" : "Sold out")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+</div>
+</div>

@@ -1,0 +1,16 @@
+﻿@model List<string>
+@using MenuMint.Authorization
+
+<fieldset class="mb-3">
+    <legend class="form-label fs-6">Permissions</legend>
+    <p class="small text-muted-mm">Every admin can view restaurants. Tick what else this person may do.</p>
+    @foreach (var (value, label) in Permissions.Catalog)
+    {
+        var held = User.HasClaim(AppClaims.Permission, value);
+        <div class="form-check">
+            <input class="form-check-input" type="checkbox" name="Permissions" value="@value" id="p-@value.Replace('.', '-')"
+                   checked="@Model.Contains(value)" disabled="@(!held)" />
+            <label class="form-check-label" for="p-@value.Replace('.', '-')">@label</label>
+        </div>
+    }
+</fieldset>

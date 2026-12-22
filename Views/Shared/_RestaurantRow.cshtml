@@ -1,4 +1,10 @@
 ﻿@model AdminRowVm
+@using MenuMint.Authorization
+@using Microsoft.AspNetCore.Authorization
+@inject IAuthorizationService Auth
+@{
+    var canManage = (await Auth.AuthorizeAsync(User, Policies.ManageRestaurants)).Succeeded;
+}
 <tr data-search="@((Model.Name + " " + Model.OwnerName + " " + Model.OwnerEmail).ToLower())" data-status="@(Model.IsActive ? "1" : "0")">
     <td>
         <div class="d-flex align-items-center gap-3">
@@ -39,18 +45,22 @@
             {
                 <span class="icon-btn" style="opacity:.35;cursor:not-allowed" title="Menu is offline"><i class="bi bi-box-arrow-up-right"></i></span>
             }
-            <button type="button" class="btn btn-sm @(Model.IsActive ? "btn-ghost" : "btn-soft")"
-                    data-toggle data-id="@Model.Id" data-name="@Model.Name" data-active="@(Model.IsActive ? "1" : "0")">
-                @if (Model.IsActive)
-                {
-                    <text><i class="bi bi-pause-circle me-1"></i>Deactivate</text>
-                }
-                else
-                {
-
-                    <text><i class="bi bi-play-circle me-1"></i>Activate</text>
-                }
-            </button>
+            <a class="icon-btn" href="/Admin/Details/@Model.Id" title="Details"><i class="bi bi-eye"></i></a>
+            @if (canManage)
+            {
+                <button type="button" class="btn btn-sm @(Model.IsActive ? "btn-ghost" : "btn-soft")"
+                        data-toggle data-id="@Model.Id" data-name="@Model.Name" data-active="@(Model.IsActive ? "1" : "0")">
+                    @if (Model.IsActive)
+                    {
+                        <text><i class="bi bi-pause-circle me-1"></i>Deactivate</text>
+                    }
+                    else
+                    {
+    
+                        <text><i class="bi bi-play-circle me-1"></i>Activate</text>
+                    }
+                </button>
+            }
         </div>
     </td>
 </tr>

@@ -1,4 +1,6 @@
-﻿namespace MenuMint.ViewModels;
+﻿using MenuMint.Models;
+
+namespace MenuMint.ViewModels;
 
 public class AdminRowVm
 {
@@ -31,4 +33,13 @@ public class AdminDashboardViewModel
     public List<AdminRowVm> Deactivated { get; set; } = new();
 
     public int ActivePercent => Total == 0 ? 0 : (int)Math.Round(Active * 100.0 / Total);
+}
+
+public class AdminRestaurantDetailsViewModel
+{
+    public Restaurant Restaurant { get; set; } = null!;
+    public string OwnerName { get; set; } = string.Empty;
+    public string OwnerEmail { get; set; } = string.Empty;
+    public List<CategorySummary> Categories { get; set; } = new();
+    public List<MenuItemRow> Items { get; set; } = new();
 }

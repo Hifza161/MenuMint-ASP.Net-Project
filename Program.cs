@@ -1,10 +1,14 @@
+using MenuMint.Authorization;
+using MenuMint.Caching;
 using MenuMint.Data;
 using MenuMint.Data.Repositories;
 using MenuMint.Hubs;
 using MenuMint.Interfaces;
+using MenuMint.Middleware;
 using MenuMint.Models;
 using MenuMint.Services;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -39,7 +43,10 @@ builder.Services.AddIdentity<ApplicationUser, IdentityRole>(options =>
     options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(5);
 })
 .AddEntityFrameworkStores<ApplicationDbContext>()
-.AddDefaultTokenProviders();
+.AddDefaultTokenProviders()
+.AddClaimsPrincipalFactory<AppUserClaimsPrincipalFactory>();   // adds our own claims
+
+builder.Services.AddMenuMintAuthorization();
 
 // A deactivated owner is signed out on the very next request (not after 30 minutes)
 builder.Services.Configure<SecurityStampValidatorOptions>(o => o.ValidationInterval = TimeSpan.Zero);
@@ -55,8 +62,18 @@ builder.Services.ConfigureApplicationCookie(options =>
     options.Cookie.Name = "MenuMint.Auth";
 });
 
-// ---------- Session (in-memory store) ----------
-builder.Services.AddDistributedMemoryCache();
+// ---------- Distributed cache: Redis when a connection string is configured, memory otherwise ----------
+var redisConnection = builder.Configuration.GetConnectionString("Redis");
+if (string.IsNullOrWhiteSpace(redisConnection))
+    builder.Services.AddDistributedMemoryCache();
+else
+    builder.Services.AddStackExchangeRedisCache(options =>
+    {
+        options.Configuration = redisConnection;
+        options.InstanceName = "menumint:";
+    });
+
+// ---------- Session (stored in the distributed cache above) ----------
 builder.Services.AddSession(options =>
 {
     options.Cookie.Name = "MenuMint.Session";
@@ -69,7 +86,15 @@ builder.Services.AddSession(options =>
 builder.Services.AddScoped<IRestaurantRepository, RestaurantRepository>();
 builder.Services.AddScoped<ICategoryRepository, CategoryRepository>();
 builder.Services.AddScoped<IMenuItemRepository, MenuItemRepository>();
-builder.Services.AddScoped<IPublicMenuRepository, PublicMenuRepository>();
+// Public menu = real repository wrapped in the cache decorator
+builder.Services.AddScoped<PublicMenuRepository>();
+builder.Services.AddScoped(sp => new CachedPublicMenuRepository(
+    sp.GetRequiredService<PublicMenuRepository>(),
+    sp.GetRequiredService<IDistributedCache>(),
+    sp.GetRequiredService<ILogger<CachedPublicMenuRepository>>(),
+    TimeSpan.FromMinutes(sp.GetRequiredService<IConfiguration>().GetValue("Cache:PublicMenuMinutes", 5))));
+builder.Services.AddScoped<IPublicMenuRepository>(sp => sp.GetRequiredService<CachedPublicMenuRepository>());
+builder.Services.AddScoped<IPublicMenuCache>(sp => sp.GetRequiredService<CachedPublicMenuRepository>());
 builder.Services.AddScoped<IAdminRepository, AdminRepository>();
 
 // ---------- Services ----------
@@ -93,10 +118,14 @@ if (!app.Environment.IsDevelopment())
     app.UseHsts();
 }
 
+
+app.UseMiddleware<SecurityHeadersMiddleware>();
 app.UseStatusCodePagesWithReExecute("/Home/Status", "?code={0}");
 
 app.UseHttpsRedirection();
 app.UseStaticFiles();
+app.UseMiddleware<RequestLoggingMiddleware>();   // after static files, so only real requests are logged
+app.UseMiddleware<AjaxExceptionMiddleware>();
 app.UseRouting();
 
 app.UseSession();

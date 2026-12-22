@@ -168,6 +168,31 @@ public class AccountController : Controller
         return RedirectToAction("Index", "Home");
     }
 
+    // ---------- CHANGE PASSWORD (owners and admins) ----------
+    [HttpGet, Authorize]
+    public IActionResult ChangePassword() => View(new ChangePasswordViewModel());
+
+    [HttpPost, Authorize, ValidateAntiForgeryToken]
+    public async Task<IActionResult> ChangePassword(ChangePasswordViewModel model)
+    {
+        if (!ModelState.IsValid) return View(model);
+
+        var user = await _userManager.GetUserAsync(User);
+        if (user is null) return Challenge();
+
+        var result = await _userManager.ChangePasswordAsync(user, model.CurrentPassword, model.NewPassword);
+        if (!result.Succeeded)
+        {
+            foreach (var error in result.Errors)
+                ModelState.AddModelError(string.Empty, error.Description);
+            return View(model);
+        }
+
+        await _signInManager.RefreshSignInAsync(user);   // stay signed in here; other sessions end
+        TempData["PasswordChanged"] = "yes";
+        return RedirectToAction(nameof(ChangePassword));
+    }
+
     // ---------- ACCESS DENIED ----------
     [HttpGet, AllowAnonymous]
     public IActionResult AccessDenied() => View();

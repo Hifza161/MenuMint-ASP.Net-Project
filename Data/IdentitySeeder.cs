@@ -1,4 +1,6 @@
 ﻿using MenuMint.Models;
+using System.Security.Claims;
+using MenuMint.Authorization;
 using Microsoft.AspNetCore.Identity;
 
 namespace MenuMint.Data;
@@ -39,6 +41,22 @@ public static class IdentitySeeder
             else
                 logger.LogWarning("The admin account was not created: {Errors}",
                     string.Join("; ", result.Errors.Select(e => e.Description)));
+            // The main admin always holds every permission. This also upgrades the admin
+            // of an already deployed database, which has no permission claims yet.
+            var main = await userManager.FindByEmailAsync(adminEmail);
+            if (main is not null && await userManager.IsInRoleAsync(main, AppRoles.Admin))
+            {
+                var held = (await userManager.GetClaimsAsync(main))
+                    .Where(c => c.Type == AppClaims.Permission)
+                    .Select(c => c.Value)
+                    .ToHashSet();
+
+                var missing = Permissions.All.Where(p => !held.Contains(p))
+                    .Select(p => new Claim(AppClaims.Permission, p))
+                    .ToList();
+
+                if (missing.Count > 0) await userManager.AddClaimsAsync(main, missing);
+            }
         }
     }
 }

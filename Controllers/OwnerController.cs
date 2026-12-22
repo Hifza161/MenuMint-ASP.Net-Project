@@ -1,4 +1,5 @@
 ﻿using MenuMint.Interfaces;
+using MenuMint.Authorization;
 using MenuMint.Models;
 using MenuMint.ViewModels;
 using MenuMint.Filters;
@@ -9,8 +10,6 @@ using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.AspNetCore.Mvc.Rendering;
 
 namespace MenuMint.Controllers;
-
-[Authorize(Roles = "Owner")]
 
 [Authorize(Roles = "Owner")]
 [NotifyMenuChanged]
@@ -528,7 +527,6 @@ public class OwnerController : Controller
         return Json(new { available = result.IsAvailable, name = result.Name });
     }
 
-    [HttpPost, ValidateAntiForgeryToken]
 
     private async Task FillCategoriesAsync(ItemFormViewModel vm, int restaurantId) =>
         vm.Categories = (await _categories.GetAllAsync(restaurantId))

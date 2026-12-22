@@ -76,40 +76,6 @@ public class AdminController : Controller
         });
     }
 
-    // ---------- SYSTEM STATUS ----------
-    // Services are injected into the action, because only this page needs them
-    public async Task<IActionResult> SystemStatus([FromServices] IDistributedCache cache,
-        [FromServices] IDbConnectionFactory database, [FromServices] IWebHostEnvironment env)
-    {
-        var model = new SystemStatusViewModel
-        {
-            CacheProvider = cache is MemoryDistributedCache ? "In-memory (no Redis configured)" : "Redis",
-            Environment = env.EnvironmentName
-        };
-
-        var timer = Stopwatch.StartNew();
-        try
-        {
-            var probe = Guid.NewGuid().ToString("N");
-            await cache.SetStringAsync("health:probe", probe,
-                new DistributedCacheEntryOptions { AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(1) });
-            model.CacheOk = await cache.GetStringAsync("health:probe") is not null;
-        }
-        catch (Exception ex) { _logger.LogWarning(ex, "Cache health check failed."); }
-        model.CacheMilliseconds = timer.ElapsedMilliseconds;
-
-        timer.Restart();
-        try
-        {
-            using var db = database.CreateConnection();
-            model.DatabaseOk = await db.ExecuteScalarAsync<int>("SELECT 1") == 1;
-        }
-        catch (Exception ex) { _logger.LogWarning(ex, "Database health check failed."); }
-        model.DatabaseMilliseconds = timer.ElapsedMilliseconds;
-
-        return View(model);
-    }
-
     // ---------- RESTAURANTS ----------
     public async Task<IActionResult> Restaurants()
     {

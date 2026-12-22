@@ -62,13 +62,3 @@ public class ChangePasswordViewModel
     [Display(Name = "Confirm new password")]
     public string ConfirmPassword { get; set; } = string.Empty;
 }
-
-public class SystemStatusViewModel
-{
-    public string CacheProvider { get; set; } = string.Empty;
-    public bool CacheOk { get; set; }
-    public long CacheMilliseconds { get; set; }
-    public bool DatabaseOk { get; set; }
-    public long DatabaseMilliseconds { get; set; }
-    public string Environment { get; set; } = string.Empty;
-}
